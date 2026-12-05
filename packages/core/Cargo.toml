@@ -1,0 +1,16 @@
+[package]
+name = "relay360-core"
+description = "Messaging contracts and delivery rules for Relay360"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

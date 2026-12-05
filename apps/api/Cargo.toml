@@ -1,0 +1,20 @@
+[package]
+name = "relay360-api"
+description = "Relay360 HTTP API"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+relay360-adapters.workspace = true
+relay360-application.workspace = true
+relay360-core.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

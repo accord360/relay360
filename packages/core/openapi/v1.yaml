@@ -1,0 +1,211 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Relay360 Messaging API",
+    "version": "0.1.0",
+    "description": "Draft contract for submitting messages and tracking their delivery."
+  },
+  "security": [{ "ApiKey": [] }],
+  "paths": {
+    "/v1/messages": {
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Queue a message for delivery",
+        "description": "A repeated key with the same normalized request returns the original acceptance response. Keys are scoped to the authenticated tenant and this operation.",
+        "parameters": [{
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": { "type": "string", "pattern": "^[!-~]{1,128}$" }
+        }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SendRequest" } } }
+        },
+        "responses": {
+          "202": {
+            "description": "Durably accepted for delivery",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SendAccepted" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/IdempotencyConflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/v1/messages/{messageId}": {
+      "get": {
+        "operationId": "getMessage",
+        "summary": "Read delivery status",
+        "parameters": [{
+          "name": "messageId",
+          "in": "path",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/Reference" }
+        }],
+        "responses": {
+          "200": {
+            "description": "Current delivery status",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageStatus" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKey": { "type": "http", "scheme": "bearer", "description": "Relay360 API key" }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Invalid request body, path parameter, or header",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "Unauthenticated": {
+        "description": "Missing or invalid API key",
+        "headers": { "WWW-Authenticate": { "schema": { "type": "string", "const": "Bearer" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "Forbidden": {
+        "description": "Sender or send policy disallows the requested send",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "IdempotencyConflict": {
+        "description": "The idempotency key was used for a different request",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "NotFound": {
+        "description": "Message not found in the authenticated tenant",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "PayloadTooLarge": {
+        "description": "Request body exceeds 2 MiB",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "UnsupportedMediaType": {
+        "description": "Request Content-Type does not identify a JSON body",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "Unavailable": {
+        "description": "The service is temporarily unable to complete the request",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      }
+    },
+    "schemas": {
+      "Reference": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+      "PhoneNumber": { "type": "string", "pattern": "^\\+[1-9][0-9]{1,14}$" },
+      "TemplateParameters": { "type": "object", "additionalProperties": { "type": "string" }, "default": {} },
+      "SendRequest": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/EmailRequest" },
+          { "$ref": "#/components/schemas/WhatsappRequest" },
+          { "$ref": "#/components/schemas/SmsRequest" }
+        ],
+        "discriminator": {
+          "propertyName": "channel",
+          "mapping": {
+            "email": "#/components/schemas/EmailRequest",
+            "whatsapp": "#/components/schemas/WhatsappRequest",
+            "sms": "#/components/schemas/SmsRequest"
+          }
+        }
+      },
+      "EmailRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["channel", "sender_id", "to", "purpose", "subject", "content"],
+        "properties": {
+          "channel": { "const": "email" },
+          "sender_id": { "$ref": "#/components/schemas/Reference" },
+          "to": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", "maxLength": 254 },
+          "purpose": { "type": "string", "enum": ["transactional", "promotional"] },
+          "subject": { "type": "string", "maxLength": 998, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$" },
+          "content": { "$ref": "#/components/schemas/EmailContent" }
+        }
+      },
+      "EmailContent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "body"],
+            "properties": {
+              "type": { "type": "string", "enum": ["text", "html"] },
+              "body": { "type": "string", "maxLength": 262144, "pattern": "\\S" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "template_id"],
+            "properties": {
+              "type": { "const": "template" },
+              "template_id": { "$ref": "#/components/schemas/Reference" },
+              "parameters": { "$ref": "#/components/schemas/TemplateParameters" }
+            }
+          }
+        ]
+      },
+      "WhatsappRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["channel", "sender_id", "to", "template_id"],
+        "properties": {
+          "channel": { "const": "whatsapp" },
+          "sender_id": { "$ref": "#/components/schemas/Reference" },
+          "to": { "$ref": "#/components/schemas/PhoneNumber" },
+          "template_id": { "$ref": "#/components/schemas/Reference" },
+          "parameters": { "$ref": "#/components/schemas/TemplateParameters" }
+        }
+      },
+      "SmsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["channel", "sender_id", "to", "body"],
+        "properties": {
+          "channel": { "const": "sms" },
+          "sender_id": { "$ref": "#/components/schemas/Reference" },
+          "to": { "$ref": "#/components/schemas/PhoneNumber" },
+          "body": { "type": "string", "maxLength": 1600, "pattern": "\\S" }
+        }
+      },
+      "SendAccepted": {
+        "type": "object",
+        "required": ["message_id", "status"],
+        "properties": {
+          "message_id": { "$ref": "#/components/schemas/Reference" },
+          "status": { "const": "queued" }
+        }
+      },
+      "MessageStatus": {
+        "type": "object",
+        "required": ["message_id", "channel", "status"],
+        "properties": {
+          "message_id": { "$ref": "#/components/schemas/Reference" },
+          "channel": { "type": "string", "enum": ["email", "whatsapp", "sms"] },
+          "status": { "$ref": "#/components/schemas/DeliveryStatus" }
+        }
+      },
+      "DeliveryStatus": {
+        "type": "string",
+        "enum": ["queued", "submitted", "delivered", "failed", "suppressed", "delivery_unknown"]
+      },
+      "ApiError": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string", "enum": ["invalid_request", "unauthenticated", "forbidden", "idempotency_conflict", "not_found", "unavailable"] },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}

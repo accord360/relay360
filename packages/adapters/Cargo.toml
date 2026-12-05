@@ -1,0 +1,16 @@
+[package]
+name = "relay360-adapters"
+description = "Process configuration and integration wiring for Relay360"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+relay360-application.workspace = true
+relay360-core.workspace = true
+relay360-storage.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+schema: spec-driven
+
+context: |
+  Relay360 is a Rust messaging API for transactional email, promotional email, WhatsApp, and SMS.
+  The public HTTP contract is packages/core/openapi/v1.yaml. The API and Rust SDK share this contract.
+  The authenticated tenant scopes message, sender, consent, suppression, and idempotency lookups.
+  Message acceptance, its idempotency receipt, and its dispatch job must be written atomically.
+  Replaying an accepted request with the same key returns the original receipt. Reusing the key with a different normalized request is a conflict.
+  An uncertain provider outcome requires reconciliation before retrying, unless the provider supports safe replay with the same key.
+  Promotional email requires consent and suppression checks at acceptance and again before dispatch.
+
+rules:
+  specs:
+    - Cover applicable success, rejection, replay, and failure behavior in observable scenarios.
+  tasks:
+    - Include verification for affected Rust packages and public HTTP contract changes.

@@ -1,0 +1,16 @@
+[package]
+name = "relay360-application"
+description = "Message submission and status use cases for Relay360"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+relay360-core.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true
