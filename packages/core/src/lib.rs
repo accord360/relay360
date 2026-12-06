@@ -8,3 +8,4 @@ pub mod ports;
 pub const OPENAPI_V1: &str = include_str!("../openapi/v1.yaml");
 
 pub mod templates;
+pub mod workspaces;

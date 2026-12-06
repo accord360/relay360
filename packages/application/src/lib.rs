@@ -112,7 +112,10 @@ impl Application {
                 .get_template(tenant, name)
                 .await?
                 .ok_or(ApplicationError::TemplateNotFound)?;
-            let rendered = template.render(values)?;
+            let mut rendered = template.render(values)?;
+            if let Some(branding) = self.template_store()?.template_branding(tenant).await? {
+                branding.apply(&mut rendered)?;
+            }
             let request = SendRequest::Email {
                 sender_id: sender_id.clone(),
                 to: to.clone(),

@@ -32,6 +32,8 @@ pub enum TemplateFormat {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TemplatePreview {
+    #[serde(default)]
+    pub branding: Option<crate::workspaces::Branding>,
     pub template: EmailTemplate,
     pub values: BTreeMap<String, String>,
 }

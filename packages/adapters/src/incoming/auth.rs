@@ -10,6 +10,7 @@ use subtle::ConstantTimeEq;
 #[derive(Default)]
 pub struct ApiKeys {
     keys: Vec<([u8; 32], TenantId)>,
+    pub(crate) dashboard: Option<DashboardAuth>,
 }
 
 impl ApiKeys {
@@ -71,5 +72,110 @@ impl ApiKeys {
             .iter()
             .find(|(registered, _)| bool::from(registered.ct_eq(fingerprint)))
             .map(|(_, tenant)| tenant)
+    }
+}
+
+#[derive(Clone)]
+pub struct DashboardAuth {
+    pub store: std::sync::Arc<crate::outgoing::repositories::PostgresStore>,
+    secret: [u8; 32],
+    issuer: String,
+}
+impl ApiKeys {
+    pub fn with_dashboard(
+        mut self,
+        store: std::sync::Arc<crate::outgoing::repositories::PostgresStore>,
+        secret: &str,
+        issuer: &str,
+    ) -> Result<Self, io::Error> {
+        if secret.len() < 64 || issuer.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "dashboard requires a 64-character gateway secret and issuer",
+            ));
+        }
+        self.dashboard = Some(DashboardAuth {
+            store,
+            secret: Sha256::digest(secret.as_bytes()).into(),
+            issuer: issuer.into(),
+        });
+        Ok(self)
+    }
+    pub(crate) async fn request_tenant(
+        &self,
+        headers: &axum::http::HeaderMap,
+        write: bool,
+    ) -> Option<TenantId> {
+        if let Some(dashboard) = &self.dashboard {
+            if let Some(identity) = dashboard.identity(headers) {
+                let workspace = headers.get("x-relay-workspace")?.to_str().ok()?;
+                let role = dashboard
+                    .store
+                    .workspace_role(&identity, workspace)
+                    .await
+                    .ok()?;
+                if write && !role.can_write() {
+                    return None;
+                }
+                return TenantId::new(workspace).ok();
+            }
+            if headers.contains_key("x-relay-subject") {
+                return None;
+            }
+        }
+        let mut values = headers.get_all(axum::http::header::AUTHORIZATION).iter();
+        let auth = values.next()?.to_str().ok()?;
+        if values.next().is_some() {
+            return None;
+        }
+        if let Some(tenant) = self.authenticate(auth) {
+            return Some(tenant);
+        }
+        let dashboard = self.dashboard.as_ref()?;
+        let (scheme, key) = auth.split_once(' ')?;
+        if !scheme.eq_ignore_ascii_case("bearer") {
+            return None;
+        }
+        TenantId::new(&dashboard.store.workspace_key_tenant(key).await.ok()??).ok()
+    }
+}
+impl DashboardAuth {
+    pub(crate) fn identity(
+        &self,
+        headers: &axum::http::HeaderMap,
+    ) -> Option<crate::outgoing::repositories::workspaces::CustomerIdentity> {
+        let single = |name: &str| {
+            let mut v = headers.get_all(name).iter();
+            let value = v.next()?.to_str().ok()?;
+            if v.next().is_some() {
+                return None;
+            }
+            Some(value.to_owned())
+        };
+        let auth = single("authorization")?;
+        let key = auth.strip_prefix("Bearer ")?;
+        let fingerprint: [u8; 32] = Sha256::digest(key.as_bytes()).into();
+        if !bool::from(self.secret.ct_eq(&fingerprint)) {
+            return None;
+        }
+        let issuer = single("x-relay-issuer")?;
+        let subject = single("x-relay-subject")?;
+        let email = single("x-relay-email")?;
+        if issuer != self.issuer
+            || subject.is_empty()
+            || subject.len() > 512
+            || email.len() > 254
+            || !email.contains('@')
+            || email.chars().any(char::is_control)
+        {
+            return None;
+        }
+        Some(
+            crate::outgoing::repositories::workspaces::CustomerIdentity {
+                issuer,
+                subject,
+                email,
+            },
+        )
     }
 }

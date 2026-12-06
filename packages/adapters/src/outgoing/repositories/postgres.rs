@@ -37,6 +37,8 @@ impl PostgresStore {
             .await?;
         tx.batch_execute(include_str!("migrations/0003_email_templates.sql"))
             .await?;
+        tx.batch_execute(include_str!("migrations/0004_workspaces.sql"))
+            .await?;
         tx.commit().await?;
         Ok(Self {
             client: Mutex::new(client),
@@ -54,7 +56,7 @@ impl PostgresStore {
         });
         Ok(client)
     }
-    async fn client(&self) -> Result<MutexGuard<'_, Client>, StorageError> {
+    pub(super) async fn client(&self) -> Result<MutexGuard<'_, Client>, StorageError> {
         let mut client = self.client.lock().await;
         if client.is_closed() {
             *client = Self::new_client(&self.config).await?;
@@ -272,6 +274,23 @@ impl SettingsStore for PostgresStore {
 }
 
 impl relay360_core::ports::TemplateStore for PostgresStore {
+    fn template_branding<'a>(
+        &'a self,
+        tenant: &'a TenantId,
+    ) -> PortFuture<'a, Result<Option<relay360_core::workspaces::Branding>, StorageError>> {
+        Box::pin(async move {
+            self.client()
+                .await?
+                .query_opt(
+                    "SELECT branding FROM workspaces WHERE id=$1",
+                    &[&tenant.as_str()],
+                )
+                .await?
+                .map(|row| Ok(serde_json::from_str(row.get(0))?))
+                .transpose()
+        })
+    }
+
     fn list_templates<'a>(
         &'a self,
         tenant: &'a TenantId,

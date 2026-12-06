@@ -374,6 +374,7 @@ pub async fn import_policy(store: &dyn SettingsStore, path: &Path) -> Result<(),
 }
 
 pub struct ConfiguredProviders {
+    workspace_store: Option<Arc<super::repositories::PostgresStore>>,
     configuration: ConfigurationSource,
     simulated: bool,
     channels: ChannelAvailability,
@@ -520,6 +521,7 @@ impl ConfiguredProviders {
             .connect_timeout(Duration::from_secs(5))
             .build()?;
         Ok(Self {
+            workspace_store: None,
             configuration,
             simulated,
             channels,
@@ -528,8 +530,29 @@ impl ConfiguredProviders {
             credentials,
         })
     }
+    pub fn with_workspace_store(mut self, store: Arc<super::repositories::PostgresStore>) -> Self {
+        self.workspace_store = Some(store);
+        self
+    }
     async fn read_configuration(&self) -> Result<Configuration, StorageError> {
-        let config = self.configuration.read().await?;
+        let mut config = self.configuration.read().await?;
+        if !self.simulated {
+            if let Some(store) = &self.workspace_store {
+                for sender in &mut config.senders {
+                    let from = match &sender.provider {
+                        Provider::Smtp(s) => Some(s.from.as_str()),
+                        Provider::Sendgrid { from, .. } => Some(from.as_str()),
+                        _ => None,
+                    };
+                    if let Some(from) = from {
+                        sender.verified &=
+                            store.workspace_sender_allowed(&sender.tenant, from).await?;
+                    }
+                }
+            } else if config.senders.iter().any(|s| s.tenant.starts_with("ws_")) {
+                return Err("workspace senders require a durable verification store".into());
+            }
+        }
         if config.simulation_only && !self.simulated {
             return Err("simulation-only policy cannot enable live providers".into());
         }

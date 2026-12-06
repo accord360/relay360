@@ -1,0 +1,341 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { Readable } from "node:stream";
+import { createDashboardAuth, validateIdToken } from "./auth.mjs";
+import { authoritativeTxt, publicAddress, verifyDomain } from "./dns.mjs";
+const { privateKey, publicKey } = generateKeyPairSync("ec", {
+  namedCurve: "P-256",
+});
+const jwk = {
+  ...publicKey.export({ format: "jwk" }),
+  kid: "one",
+  alg: "ES256",
+};
+const config = {
+  issuer: "http://localhost:3999/directories/relay",
+  origin: "http://localhost:3998",
+  clientId: "relay-client",
+  clientSecret: "server-only-secret",
+  gateway: "g".repeat(64),
+  upstream: "http://localhost:3997",
+  local: true,
+};
+const now = Math.floor(Date.now() / 1000);
+const claims = {
+  iss: config.issuer,
+  aud: config.clientId,
+  sub: "customer-one",
+  email: "one@example.test",
+  email_verified: true,
+  iat: now,
+  exp: now + 600,
+  nonce: "nonce",
+};
+function token(claims, header = { alg: "ES256", kid: "one" }) {
+  const parts = [header, claims].map((v) =>
+    Buffer.from(JSON.stringify(v)).toString("base64url"),
+  );
+  return (
+    parts.join(".") +
+    "." +
+    sign("sha256", Buffer.from(parts.join(".")), {
+      key: privateKey,
+      dsaEncoding: "ieee-p1363",
+    }).toString("base64url")
+  );
+}
+test("ID tokens require signature, issuer, audience, nonce, expiry and verified email", () => {
+  assert.equal(
+    validateIdToken(token(claims), { keys: [jwk] }, config, "nonce").sub,
+    claims.sub,
+  );
+  for (const patch of [
+    { iss: "https://other.test" },
+    { aud: "other" },
+    { nonce: "other" },
+    { exp: now - 1 },
+    { email_verified: false },
+    { iat: now + 100 },
+    { sub: "" },
+    { aud: [config.clientId, "other"] },
+    { nbf: now + 100 },
+  ])
+    assert.throws(() =>
+      validateIdToken(
+        token({ ...claims, ...patch }),
+        { keys: [jwk] },
+        config,
+        "nonce",
+      ),
+    );
+  assert.throws(() =>
+    validateIdToken(
+      token(claims, { alg: "none", kid: "one" }),
+      { keys: [jwk] },
+      config,
+      "nonce",
+    ),
+  );
+  const { publicKey: other } = generateKeyPairSync("ec", {
+    namedCurve: "P-256",
+  });
+  assert.throws(() =>
+    validateIdToken(
+      token(claims),
+      { keys: [{ ...other.export({ format: "jwk" }), kid: "one" }] },
+      config,
+      "nonce",
+    ),
+  );
+});
+function request(path, { method = "GET", cookie, origin, payload } = {}) {
+  const req = Readable.from(
+    payload === undefined ? [] : [Buffer.from(JSON.stringify(payload))],
+  );
+  req.url = path;
+  req.method = method;
+  req.headers = {
+    host: "localhost:3998",
+    ...(cookie ? { cookie } : {}),
+    ...(origin ? { origin } : {}),
+  };
+  return req;
+}
+async function call(auth, path, opts) {
+  let status,
+    headers = {},
+    text = "";
+  const res = {
+    setHeader: (k, v) => (headers[k.toLowerCase()] = v),
+    writeHead: (s, h) => {
+      status = s;
+      for (const [k, v] of Object.entries(h || {}))
+        headers[k.toLowerCase()] = v;
+    },
+    end: (v) => {
+      text = v || "";
+    },
+  };
+  await auth.handle(request(path, opts), res);
+  return { status, headers, body: text ? JSON.parse(text) : null };
+}
+function fixture() {
+  let state,
+    nonce,
+    pkce,
+    active = true,
+    issued = 0;
+  const fetcher = async (url, options = {}) => {
+    const path = new URL(url).pathname;
+    const response = (v) => new Response(JSON.stringify(v), { status: 200 });
+    if (path.endsWith("/.well-known/openid-configuration"))
+      return response({
+        issuer: config.issuer,
+        authorization_endpoint: config.issuer + "/oauth/authorize",
+        token_endpoint: config.issuer + "/oauth/token",
+        jwks_uri: config.issuer + "/jwks",
+        introspection_endpoint: config.issuer + "/oauth/introspect",
+        userinfo_endpoint: config.issuer + "/oidc/userinfo",
+      });
+    if (path.endsWith("/oauth/token")) {
+      issued++;
+      assert.equal(
+        options.body.get("redirect_uri"),
+        config.origin + "/auth/callback",
+      );
+      assert.ok(options.body.get("code_verifier"));
+      return response({
+        token_type: "Bearer",
+        access_token: "access-only-on-server",
+        expires_in: 600,
+        id_token: token({ ...claims, nonce }),
+      });
+    }
+    if (path.endsWith("/jwks")) return response({ keys: [jwk] });
+    if (path.endsWith("/oauth/introspect"))
+      return response({
+        active,
+        iss: config.issuer,
+        sub: claims.sub,
+        client_id: config.clientId,
+        scope: "openid profile email",
+      });
+    if (path.endsWith("/oidc/userinfo"))
+      return response({
+        sub: claims.sub,
+        email: claims.email,
+        email_verified: true,
+      });
+    if (path === "/dashboard/me") {
+      assert.equal(options.headers["x-relay-subject"], claims.sub);
+      return response({
+        user_id: "user-one",
+        email: claims.email,
+        workspaces: [],
+      });
+    }
+    throw Error("unexpected request " + url);
+  };
+  const auth = createDashboardAuth(config, { fetch: fetcher });
+  return {
+    auth,
+    setActive: (v) => (active = v),
+    get issued() {
+      return issued;
+    },
+    start: async () => {
+      const login = await call(auth, "/auth/login");
+      const redirect = new URL(login.headers.location);
+      state = redirect.searchParams.get("state");
+      nonce = redirect.searchParams.get("nonce");
+      pkce = redirect.searchParams.get("code_challenge");
+      assert.equal(redirect.searchParams.get("code_challenge_method"), "S256");
+      assert.ok(pkce);
+      return { state, cookie: login.headers["set-cookie"].split(";")[0] };
+    },
+  };
+}
+test("code transaction requires browser binding, is one-use and issues an opaque server session", async () => {
+  const f = fixture();
+  let login = await f.start();
+  let response = await call(
+    f.auth,
+    "/auth/callback?state=" + login.state + "&code=fixture",
+    { cookie: "relay360-login=wrong" },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(f.issued, 0);
+  response = await call(
+    f.auth,
+    "/auth/callback?state=" + login.state + "&code=fixture",
+    { cookie: login.cookie },
+  );
+  assert.equal(response.status, 400);
+  login = await f.start();
+  response = await call(
+    f.auth,
+    "/auth/callback?state=" + login.state + "&code=fixture",
+    { cookie: login.cookie },
+  );
+  assert.equal(response.status, 302);
+  const cookie = response.headers["set-cookie"];
+  assert.match(cookie, /HttpOnly; SameSite=Lax/);
+  assert.ok(!cookie.includes("access-only-on-server"));
+  const browserCookie = cookie.split(";")[0];
+  response = await call(f.auth, "/auth/session", { cookie: browserCookie });
+  assert.equal(response.body.authenticated, true);
+  assert.ok(!JSON.stringify(response.body).includes("accessToken"));
+  assert.equal(
+    (
+      await call(f.auth, "/auth/logout", {
+        method: "POST",
+        cookie: browserCookie,
+        origin: "http://evil.test",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(f.auth, "/auth/workspace", {
+        method: "POST",
+        cookie: browserCookie,
+        payload: { workspace: "ws_" + "a".repeat(64) },
+      })
+    ).status,
+    403,
+  );
+  f.setActive(false);
+  response = await call(f.auth, "/auth/session", { cookie: browserCookie });
+  assert.equal(response.body.authenticated, false);
+});
+test("disabled sign-in preserves anonymous draft access and production refuses HTTP", async () => {
+  const auth = createDashboardAuth({ issuer: null });
+  assert.deepEqual((await call(auth, "/auth/session")).body, {
+    enabled: false,
+    authenticated: false,
+  });
+  assert.throws(() => createDashboardAuth({ ...config, local: false }));
+});
+test("DNS parser accepts only authoritative exact-owner TXT responses", () => {
+  const name = "_relay360.example.test",
+    id = 1234;
+  const header = Buffer.alloc(12);
+  header.writeUInt16BE(id);
+  header.writeUInt16BE(0x8400, 2);
+  header.writeUInt16BE(1, 4);
+  header.writeUInt16BE(1, 6);
+  const question = Buffer.concat([
+    ...name
+      .split(".")
+      .map((s) => Buffer.concat([Buffer.from([s.length]), Buffer.from(s)])),
+    Buffer.from([0, 0, 16, 0, 1]),
+  ]);
+  const txt = "relay360-verification=proof";
+  const answer = Buffer.alloc(12);
+  answer.writeUInt16BE(0xc00c);
+  answer.writeUInt16BE(16, 2);
+  answer.writeUInt16BE(1, 4);
+  answer.writeUInt16BE(txt.length + 1, 10);
+  const packet = Buffer.concat([
+    header,
+    question,
+    answer,
+    Buffer.from([txt.length]),
+    Buffer.from(txt),
+  ]);
+  assert.deepEqual(authoritativeTxt(packet, id, name), [txt]);
+  packet.writeUInt16BE(0x8000, 2);
+  assert.deepEqual(authoritativeTxt(packet, id, name), []);
+  assert.deepEqual(authoritativeTxt(packet, id + 1, name), []);
+  for (const ip of [
+    "127.0.0.1",
+    "10.0.0.1",
+    "169.254.169.254",
+    "192.168.1.1",
+    "172.16.1.1",
+    "224.0.0.1",
+  ])
+    assert.equal(publicAddress(ip), false);
+  assert.equal(publicAddress("8.8.8.8"), true);
+});
+
+test("domain verification discovers authority, rejects private servers and requires exact proof", async () => {
+  const queried = [];
+  const resolver = {
+    resolveNs: async (zone) => {
+      if (zone === "sub.example.test") throw Error("no zone");
+      return ["ns.example.test"];
+    },
+    resolve4: async () => ["127.0.0.1", "8.8.8.8"],
+  };
+  const query = async (address, name) => {
+    queried.push([address, name]);
+    return ["exact-proof"];
+  };
+  assert.equal(
+    await verifyDomain("sub.example.test", "exact-proof", { resolver, query }),
+    true,
+  );
+  assert.deepEqual(queried, [["8.8.8.8", "_relay360.sub.example.test"]]);
+  assert.equal(
+    await verifyDomain("sub.example.test", "wrong-proof", { resolver, query }),
+    false,
+  );
+  assert.equal(
+    await verifyDomain("bad domain", "exact-proof", { resolver, query }),
+    false,
+  );
+  assert.equal(
+    await verifyDomain("example.test", "exact-proof", {
+      resolver: {
+        resolveNs: async () => {
+          throw Error("unavailable");
+        },
+      },
+      query,
+    }),
+    false,
+  );
+});

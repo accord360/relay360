@@ -2,8 +2,11 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dashboardAuth } from "./auth.mjs";
 import { handleApi } from "./proxy.mjs";
-const root = fileURLToPath(new URL("../dist/", import.meta.url));
+const root =
+  process.env.RELAY360_WEB_DIST ||
+  fileURLToPath(new URL("../dist/", import.meta.url));
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -14,11 +17,12 @@ const mime = {
 export const server = createServer(async (req, res) => {
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Content-Type-Options", "nosniff");
   try {
+    if (await dashboardAuth.handle(req, res)) return;
     if (req.url?.startsWith("/api/")) return await handleApi(req, res);
     if (req.url === "/healthz" && req.method === "GET") {
       res.writeHead(200);

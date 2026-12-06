@@ -2,9 +2,11 @@
 pub async fn database_url() -> String {
     let base = std::env::var("RELAY360_TEST_DATABASE_URL")
         .expect("set RELAY360_TEST_DATABASE_URL to an isolated disposable PostgreSQL database");
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let schema = format!(
-        "relay_test_{}_{}",
+        "relay_test_{}_{}_{}",
         std::process::id(),
+        SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

@@ -51,6 +51,11 @@ impl LocalApi {
                 api_keys
                     .register_persistent(store.as_ref(), tenant, &secret)
                     .await?;
+                if let Ok(gateway) = env::var("RELAY360_DASHBOARD_GATEWAY_SECRET") {
+                    let issuer = env::var("RELAY360_OIDC_ISSUER")
+                        .map_err(|_| "RELAY360_OIDC_ISSUER required for dashboard")?;
+                    api_keys = api_keys.with_dashboard(store.clone(), &gateway, &issuer)?;
+                }
                 let providers = Arc::new(
                     ConfiguredProviders::from_database_with_channels(
                         store.clone(),
@@ -58,7 +63,8 @@ impl LocalApi {
                         mode == "simulate",
                         channels,
                     )
-                    .await?,
+                    .await?
+                    .with_workspace_store(store.clone()),
                 );
                 (
                     Arc::new(

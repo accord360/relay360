@@ -1,3 +1,4 @@
+import { dashboardAuth } from "./auth.mjs";
 const MAX_BODY = 2 * 1024 * 1024;
 const MODES = new Set(["simulate", "live", "local_smtp"]);
 const json = (res, status, body) => {
@@ -63,8 +64,18 @@ export async function handleApi(req, res, settings = {}) {
       message: "Supply exactly one authorization and send idempotency header.",
     });
   const auth = req.headers.authorization;
+  const session =
+    !auth && !preview && dashboardAuth.enabled
+      ? await dashboardAuth.sessionFor(req)
+      : null;
+  if (session && !session.workspace)
+    return json(res, 403, {
+      code: "forbidden",
+      message: "Choose a workspace first.",
+    });
   if (
     !preview &&
+    !session &&
     (typeof auth !== "string" || !/^Bearer [A-Za-z0-9._~-]+$/.test(auth))
   )
     return json(res, 401, {
@@ -93,7 +104,11 @@ export async function handleApi(req, res, settings = {}) {
       message: "The dashboard API origin is not configured correctly.",
     });
   }
-  const headers = preview ? {} : { Authorization: auth };
+  const headers = preview
+    ? {}
+    : session
+      ? dashboardAuth.identityHeaders(session)
+      : { Authorization: auth };
   let body;
   if (write) {
     if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || ""))

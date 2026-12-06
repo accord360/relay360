@@ -7,7 +7,7 @@ use axum::{
         DefaultBodyLimit, Path, Request, State,
         rejection::{JsonRejection, PathRejection},
     },
-    http::{HeaderMap, StatusCode, header::AUTHORIZATION},
+    http::{HeaderMap, StatusCode},
     middleware::{self, Next},
     response::Response,
     routing::{get, post},
@@ -20,6 +20,8 @@ mod error;
 use error::HttpError;
 
 pub fn router(application: Arc<Application>, api_keys: ApiKeys) -> Router {
+    let api_keys = Arc::new(api_keys);
+    let dashboard = super::dashboard::router(api_keys.clone());
     Router::new()
         .route(
             "/v1/messages",
@@ -30,13 +32,11 @@ pub fn router(application: Arc<Application>, api_keys: ApiKeys) -> Router {
             "/v1/email-templates",
             get(list_templates).post(save_template),
         )
-        .route_layer(middleware::from_fn_with_state(
-            Arc::new(api_keys),
-            require_api_key,
-        ))
+        .route_layer(middleware::from_fn_with_state(api_keys, require_api_key))
         // Draft preview renders only supplied inputs and never accesses tenant storage.
         .route("/v1/email-templates/preview", post(preview_template))
         .with_state(application)
+        .merge(dashboard)
 }
 
 async fn require_api_key(
@@ -44,12 +44,12 @@ async fn require_api_key(
     mut request: Request,
     next: Next,
 ) -> Result<Response, HttpError> {
-    let mut headers = request.headers().get_all(AUTHORIZATION).iter();
-    let tenant = headers
-        .next()
-        .filter(|_| headers.next().is_none())
-        .and_then(|value| value.to_str().ok())
-        .and_then(|authorization| keys.authenticate(authorization))
+    let tenant = keys
+        .request_tenant(
+            request.headers(),
+            request.method() != axum::http::Method::GET,
+        )
+        .await
         .ok_or_else(HttpError::unauthenticated)?;
     request.extensions_mut().insert(tenant);
     Ok(next.run(request).await)
@@ -102,10 +102,14 @@ async fn preview_template(
     body: Result<Json<relay360_core::templates::TemplatePreview>, JsonRejection>,
 ) -> Result<Json<relay360_core::templates::RenderedEmail>, HttpError> {
     let Json(preview) = body.map_err(HttpError::from_json_rejection)?;
-    Ok(Json(
-        preview
-            .template
-            .render(&preview.values)
-            .map_err(relay360_application::ApplicationError::from)?,
-    ))
+    let mut rendered = preview
+        .template
+        .render(&preview.values)
+        .map_err(relay360_application::ApplicationError::from)?;
+    if let Some(branding) = preview.branding {
+        branding
+            .apply(&mut rendered)
+            .map_err(relay360_application::ApplicationError::from)?;
+    }
+    Ok(Json(rendered))
 }

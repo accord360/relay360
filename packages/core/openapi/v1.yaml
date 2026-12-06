@@ -3,7 +3,7 @@
   "info": {
     "title": "Relay360 Messaging API",
     "version": "0.1.0",
-    "description": "Relay360 internal messaging for owned applications. SMTP email is the normal path. SMS and WhatsApp are retained but disabled by default; each requires explicit operator enablement in addition to sender policy and credentials."
+    "description": "Relay360 internal messaging for owned applications. SMTP email is the normal path. SMS and WhatsApp are retained but disabled by default; each requires explicit operator enablement in addition to sender policy and credentials. Optional customer dashboard uses a dedicated Auth360 issuer and private gateway. Workspace keys remain tenant-scoped bearer credentials."
   },
   "security": [
     {
@@ -225,6 +225,552 @@
         },
         "security": []
       }
+    },
+    "/dashboard/me": {
+      "get": {
+        "operationId": "customerMe",
+        "summary": "Current local user and memberships",
+        "security": [
+          {
+            "DashboardGateway": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-relay-issuer",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-subject",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-email",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    },
+    "/dashboard/workspaces": {
+      "post": {
+        "operationId": "createWorkspace",
+        "summary": "Create workspace with current customer as owner",
+        "security": [
+          {
+            "DashboardGateway": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-relay-issuer",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-subject",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-email",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dashboard/workspaces/{workspace}": {
+      "get": {
+        "operationId": "workspaceDetails",
+        "summary": "Read authorized workspace and settings",
+        "security": [
+          {
+            "DashboardGateway": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-relay-issuer",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-subject",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-email",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "workspaceAction",
+        "summary": "Apply role-checked settings action",
+        "security": [
+          {
+            "DashboardGateway": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-relay-issuer",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-subject",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-email",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dashboard/invitations/accept": {
+      "post": {
+        "operationId": "acceptWorkspaceInvitation",
+        "summary": "Consume email-bound, 48-hour invitation",
+        "security": [
+          {
+            "DashboardGateway": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-relay-issuer",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-subject",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-relay-email",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "invitation"
+                ],
+                "properties": {
+                  "invitation": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "operationId": "dashboardSession",
+        "summary": "Dashboard host: session and workspace list",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "description": "Served by the dashboard host, not the Rust messaging API. Mutations require Origin matching RELAY360_PUBLIC_ORIGIN. Cookie sessions are HttpOnly and SameSite=Lax; HTTPS uses Secure __Host cookies."
+      }
+    },
+    "/auth/login": {
+      "get": {
+        "operationId": "dashboardLogin",
+        "summary": "Dashboard host: redirect to hosted Auth360 sign-in",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          },
+          "302": {
+            "description": "Redirect"
+          }
+        },
+        "description": "Served by the dashboard host, not the Rust messaging API. Mutations require Origin matching RELAY360_PUBLIC_ORIGIN. Cookie sessions are HttpOnly and SameSite=Lax; HTTPS uses Secure __Host cookies."
+      }
+    },
+    "/auth/callback": {
+      "get": {
+        "operationId": "dashboardCallback",
+        "summary": "Dashboard host: one-use code callback",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          },
+          "302": {
+            "description": "Redirect"
+          }
+        },
+        "description": "Served by the dashboard host, not the Rust messaging API. Mutations require Origin matching RELAY360_PUBLIC_ORIGIN. Cookie sessions are HttpOnly and SameSite=Lax; HTTPS uses Secure __Host cookies."
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "dashboardLogout",
+        "summary": "Dashboard host: revoke local session",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "description": "Served by the dashboard host, not the Rust messaging API. Mutations require Origin matching RELAY360_PUBLIC_ORIGIN. Cookie sessions are HttpOnly and SameSite=Lax; HTTPS uses Secure __Host cookies."
+      }
+    },
+    "/auth/workspace": {
+      "post": {
+        "operationId": "selectWorkspace",
+        "summary": "Dashboard host: select an authorized workspace",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authorized workspace result; secrets returned only on creation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Missing identity, nonmember or insufficient role"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "workspace"
+                ],
+                "properties": {
+                  "workspace": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Served by the dashboard host, not the Rust messaging API. Mutations require Origin matching RELAY360_PUBLIC_ORIGIN. Cookie sessions are HttpOnly and SameSite=Lax; HTTPS uses Secure __Host cookies."
+      }
     }
   },
   "components": {
@@ -233,6 +779,16 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Relay360 API key"
+      },
+      "DashboardGateway": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Private server-to-server gateway secret. Never issue to browsers. Requires configured issuer and verified subject/email headers. Use same-origin /auth/* cookie endpoints in the browser."
+      },
+      "DashboardSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-relay360-session"
       }
     },
     "responses": {
@@ -686,6 +1242,9 @@
           },
           "values": {
             "$ref": "#/components/schemas/TemplateValues"
+          },
+          "branding": {
+            "$ref": "#/components/schemas/Branding"
           }
         }
       },
@@ -703,6 +1262,168 @@
             "$ref": "#/components/schemas/EmailContent"
           }
         }
+      },
+      "WorkspaceRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "admin",
+          "editor",
+          "viewer"
+        ]
+      },
+      "Branding": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "logo_url",
+          "primary_color",
+          "footer",
+          "default_sender"
+        ],
+        "properties": {
+          "logo_url": {
+            "type": "string"
+          },
+          "primary_color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "footer": {
+            "type": "string"
+          },
+          "default_sender": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "branding"
+            ],
+            "properties": {
+              "action": {
+                "const": "branding"
+              },
+              "branding": {
+                "$ref": "#/components/schemas/Branding"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "email",
+              "role"
+            ],
+            "properties": {
+              "action": {
+                "const": "invite"
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "editor",
+                  "viewer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "user_id"
+            ],
+            "properties": {
+              "action": {
+                "const": "remove_member"
+              },
+              "user_id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "name"
+            ],
+            "properties": {
+              "action": {
+                "const": "create_key"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "key_id"
+            ],
+            "properties": {
+              "action": {
+                "const": "revoke_key"
+              },
+              "key_id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "domain"
+            ],
+            "properties": {
+              "action": {
+                "const": "connect_domain"
+              },
+              "domain": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "domain"
+            ],
+            "properties": {
+              "action": {
+                "const": "verify_domain"
+              },
+              "domain": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       }
     }
   }

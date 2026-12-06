@@ -133,6 +133,13 @@ pub trait SettingsStore: Send + Sync {
 
 /// Tenant-owned reusable email templates.
 pub trait TemplateStore: Send + Sync {
+    fn template_branding<'a>(
+        &'a self,
+        _tenant: &'a TenantId,
+    ) -> PortFuture<'a, Result<Option<crate::workspaces::Branding>, StorageError>> {
+        Box::pin(async { Ok(None) })
+    }
+
     fn list_templates<'a>(
         &'a self,
         tenant: &'a TenantId,

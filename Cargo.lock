@@ -1041,6 +1041,7 @@ name = "relay360-adapters"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "getrandom 0.4.3",
  "lettre",
  "relay360-application",
  "relay360-core",
