@@ -1,6 +1,6 @@
 # Relay360 dashboard
 
-A React + Vite application with TanStack Router and Query, backed by Relay360's existing message submission and status APIs. The UI uses the actual `@accord360/ui` package for its shadcn-based console shell, navigation, cards, buttons, fields, badges and emerald light/dark theme. Auth360 was inspected only as a visual reference; its source and workspace packages are not copied or imported.
+A React + Vite application with TanStack Router and Query, backed by Relay360's existing message submission and status APIs. The UI uses the actual `@accord360/ui` package for its shadcn-based console shell, navigation, cards, buttons, fields, badges and emerald light/dark/system themes, theme selector and accessible tabs. Auth360 provides a separate Customer Identity runtime for optional hosted customer sign-in; its source and workspace packages are not copied or imported into the React app.
 
 The routing/data setup follows the current official [TanStack Router code-based quickstart](https://tanstack.com/router/latest/docs/framework/react/examples/quickstart) and [TanStack Query React documentation](https://tanstack.com/query/latest/docs/framework/react/overview), checked during implementation.
 
@@ -12,9 +12,9 @@ From the Relay360 repository root:
 docker compose --profile full up --build -d
 ```
 
-Open [the dashboard](http://127.0.0.1:3000). Full starts web, API with its embedded dispatcher, and PostgreSQL. It defaults to **simulated acceptance**, not recipient delivery. Click **Connect API** and enter the API key configured for your local stack. Without an override, Compose's existing local-only key is `relay360-local-development-key`. This is operator API access, not an account/login feature.
+Open [the dashboard](http://127.0.0.1:3000). Full starts web, API with its embedded dispatcher, and PostgreSQL. It defaults to **simulated acceptance**, not recipient delivery. Click **Connect API** and enter the API key configured for your local stack. Without an override, Compose's existing local-only key is `relay360-local-development-key`. This remains operator API access. Optional customer sign-in uses the dedicated Auth360 setup in [the SaaS guide](../../docs/SAAS.md).
 
-`RELAY360_WEB_PORT` changes the loopback host port. The web container gets only the upstream API origin and declared delivery mode; it does not receive the API key, database password or provider credentials. The supplied API key is sent only in an authorization header and held only in React tab memory. Disconnect/reload clears it and associated query results. No localStorage, sessionStorage, cookies or service worker stores API secrets or messages.
+`RELAY360_WEB_PORT` changes the loopback host port. Default-mode web configuration contains upstream origin, delivery mode and channel flags; it does not receive the operator sending key, database password or provider credentials. Optional SaaS mode additionally supplies server-only OIDC client and private gateway credentials. The supplied API key is sent only in an authorization header and held only in React tab memory. Disconnect/reload clears it and associated query results. Browser storage does not retain API keys or messages. The shared theme root optionally stores only appearance preference. Customer authentication uses an opaque HttpOnly cookie; upstream access tokens remain server-side.
 
 ## Native development
 
@@ -27,7 +27,7 @@ RELAY360_API_ORIGIN=http://127.0.0.1:8080 RELAY360_DELIVERY_MODE=simulate npm ru
 
 Use the actual API mode for `RELAY360_DELIVERY_MODE`; this is host configuration, not a discovered backend capability. Full supplies matching API/web values. Native UI mode defaults to unknown instead of claiming simulation. Vite and the production Node host use the same restricted same-origin proxy. There is no browser CORS workaround or arbitrary upstream URL field.
 
-Production local host: `npm run build && npm start`. It serves the compiled SPA and message proxy. No credential values are substituted into Vite assets. Browser POSTs require a matching Origin, caller-supplied bearer key, JSON and a valid idempotency key; the proxy allowlists only message POST/GET, enforces a 2 MiB body limit and bounded timeout, refuses redirects, and does not forward upstream headers. APIs/config are no-store. The production host adds CSP and no-referrer headers.
+Production local host: `npm run build && npm start`. It serves the compiled SPA and message proxy. No credential values are substituted into Vite assets. Browser POSTs require a matching Origin and JSON; sends additionally require a valid idempotency key. Protected messaging/template requests use a caller key or the selected customer workspace session. The proxy allowlists message/template routes, enforces a 2 MiB body limit and bounded timeout, refuses redirects, and does not forward upstream headers. APIs/config are no-store. The production host adds CSP and no-referrer headers.
 
 ## Supported workflows
 
@@ -38,13 +38,13 @@ Production local host: `npm run build && npm start`. It serves the compiled SPA 
 - Original queued receipt, copyable message ID and current status lookup. Queued and submitted never claim recipient delivery. Queued/unknown lookup polls at most ten times and never resends.
 - API validation/auth/policy/not-found/conflict/unavailable errors; disconnected, empty, pending and successful states; responsive navigation and session-only light/dark appearance.
 
-There is no account signup, login, team membership, billing, history or usage surface because the API has none. No sender/template list endpoint exists, so aliases and parameter names must match operator configuration. No HTML preview is rendered. Callback delivery confirmation/reconciliation remains absent in the backend.
+Customer mode adds hosted signup/sign-in, workspace onboarding/selection, roles, team invitations, key management, branding and domain DNS instructions in Workspace settings. Email templates support listing, editing and isolated HTML preview. Sender IDs still come from operator configuration. Billing, delivery history, usage dashboards and bounce handling remain outside this implementation; delivery callbacks/reconciliation remain absent.
 
 ## Shared UI source of truth and releases
 
 Source: the separate **Accord360 UI** repository at `/Users/akshaypc/Developer/accord360-ui`. Its gallery and shadcn primitives are owned there. Relay360 has no parallel shadcn setup or shared component/theme source. Its CSS is limited to messaging workflow layout and references the library's tokens.
 
-`package.json` declares `@accord360/ui` as `file:vendor/accord360-ui-0.1.0.tgz`. The tarball is a real built artifact from `accord360-ui/artifacts`, intentionally included as a distribution dependency (not unpacked source). The lockfile pins its integrity. `vendor/provenance.json` records its source/version and SHA-256. A clean `npm ci` and Docker build need only this repository, never an external filesystem import or sibling symlink. Nothing is published automatically.
+`package.json` declares `@accord360/ui` as `file:vendor/accord360-ui-0.2.0.tgz`. The tarball is a real built artifact from `accord360-ui/artifacts`, intentionally included as a distribution dependency (not unpacked source). The lockfile pins its integrity. `vendor/provenance.json` records its source/version and SHA-256. A clean `npm ci` and Docker build need only this repository, never an external filesystem import or sibling symlink. Nothing is published automatically.
 
 To adopt a new library artifact after building/packing it in its owning repository:
 
@@ -65,8 +65,12 @@ The explicit update command copies the package artifact, updates dependency meta
 - `npm run test:e2e -- --grep-invert 'real dashboard'`: controlled browser checks, eleven payload shapes, exact retry, errors, lookup, credential clearing, mobile/dark presentation. Uses installed Chrome through Playwright.
 - From the repository root, `python3 scripts/verify_dashboard.py`: builds/starts a new isolated web/API/PostgreSQL Compose project, drives real browser sends/lookups with simulated delivery, verifies PostgreSQL simulated IDs/submitted outcomes and absence of server credentials in the web container, then removes only its disposable resources. Never targets live recipients.
 
-See the dashboard OpenSpec task record for actual final verification results. No Rust/runtime or public HTTP contract change is required for this UI.
+See the customer-workspace-saas verification record for actual results. Customer mode includes Rust authorization/storage and OpenAPI changes as well as the UI; the SDK messaging wire contract remains compatible.
 
 ## Internal email defaults
 
 The console obtains `channels` from `/api/config`. Email remains available; SMS/WhatsApp are absent unless the corresponding `RELAY360_ENABLE_SMS` / `RELAY360_ENABLE_WHATSAPP` environment value is exactly `true`. Missing availability fails closed for phone workflows, and stale drafts are guarded at submit. These UI flags are not authorization; the API independently enforces its gates. Compose passes the same root settings to both services. The default example uses the SMTP fixture mailbox.
+
+## Real hosted customer verification
+
+From the repository root, `scripts/verify_saas.py` runs an isolated real Auth360 API/hosted UI and Relay360 journey. See [the SaaS verification setup](../../docs/SAAS.md#isolated-verification). Existing services and served dashboard output are preserved.

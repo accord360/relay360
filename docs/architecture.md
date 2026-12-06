@@ -58,3 +58,11 @@ The removed SQLite prototype has no retained backend or automatic data migration
 ## Browser console
 
 The full profile also serves `apps/web`: React, TanStack Router/Query and the actual shadcn-based `@accord360/ui` distribution artifact. Shared UI/theme source remains in the sibling Accord360 UI project; Relay360 declares a versioned local tarball dependency with lock integrity for clean/Docker installs. The proxy permits only existing message POST/GET routes and forwards the caller’s tab-memory bearer key. It has no server API key, provider credential or database connection. The UI introduces no accounts/history/usage API and does not change runtime responsibilities.
+
+## Customer identity and workspace authority
+
+Optional customer SaaS mode uses an independent Auth360 Customer Identity deployment and dedicated directory. Auth360 owns credentials, verification, recovery and its own SMTP transport; Relay360 owns issuer/subject mappings, workspace membership, roles, branding, DNS evidence and programmatic keys. The Node dashboard host performs the bound PKCE code flow, validates signed identity claims, keeps opaque process-local sessions and validates upstream authority online. A private gateway credential asserts verified identity to Rust. The backend derives tenant scope from current durable membership for every dashboard request. Browser-supplied identity and tenant headers grant no authority.
+
+Migration 4 adds relational workspace users, workspaces, memberships, hashed invitations, hashed API keys and domain challenges. PostgreSQL workspace locks serialize membership/settings changes across API processes. Core owns role and branding policy; outgoing repositories own atomic durable authority. Tenant-scoped messaging/templates reuse the existing application use cases after authorization. Provider configuration remains operator-owned. Live email gates additionally check the workspace default sender and time-bounded domain proof at acceptance and dispatch.
+
+The authoritative DNS lookup runs only on the trusted dashboard host, which supplies challenge-bound proof over the private gateway channel. Public clients cannot submit verification evidence. The dedicated identity Compose project has no Relay360 service dependency. See [SaaS operations](SAAS.md) for deployment boundaries, transport trust, session limits and local-only setup.

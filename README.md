@@ -64,3 +64,5 @@ The workspace separates core/use cases from incoming HTTP/operator adapters and 
 Relay360 serves our own applications, including Agent360 and Op360, with owned Postfix/SMTP email as the normal path. SMS/Twilio and WhatsApp/Gupshup code remain available only through independent `RELAY360_ENABLE_SMS=true` / `RELAY360_ENABLE_WHATSAPP=true` opt-ins. Both default to false at API, dispatch and gateway boundaries; the console hides disabled workflows. Email-only startup needs no phone-provider credentials. The default simulation policy now maps only SMTP email; SendGrid mappings are legacy explicit policy choices rather than the normal path. Review [channel gates and historical work](docs/DELIVERY.md#phone-channels-default-off) before enabling anything.
 
 Reusable transactional email templates: see [template editor and API usage](docs/EMAIL_TEMPLATES.md).
+
+Customer sign-in, shared workspaces and domain setup: [SaaS guide](docs/SAAS.md). Customer authentication is opt-in and uses an independent Auth360 deployment.

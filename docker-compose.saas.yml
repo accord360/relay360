@@ -1,0 +1,7 @@
+# Opt-in relying-party configuration. Run only after independent identity setup.
+services:
+  api:
+    env_file: ${RELAY360_SAAS_API_ENV_FILE:-./infra/identity/.local/relay-api.env}
+  web:
+    env_file: ${RELAY360_SAAS_WEB_ENV_FILE:-./infra/identity/.local/relay.env}
+    extra_hosts: ["host.docker.internal:host-gateway"]

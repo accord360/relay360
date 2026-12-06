@@ -1,8 +1,8 @@
 # Reusable transactional email
 
-Relay360 owns saved templates per authenticated tenant. Open **Email templates** in the dashboard, connect a caller key, load an existing template or enter a new name, subject and text/HTML body. Example values are a JSON object of strings. The **Build** tab contains the editable draft and **Save template**. Entering **Preview** automatically renders current unsaved inputs without an API key or sending. Example values live in Preview and update the rendering automatically; **Refresh preview** retries a failed request. Tab switches preserve edits and example values, and opening a new or saved template starts in Build. Preview displays loading and validation/request errors and discards results from older drafts. An unnamed draft uses a preview-only name; saving still requires a valid name and a connected key. Loaded templates can be edited and previewed without saving those edits. **Save template** creates or replaces the name; concurrent edits are last writer wins.
+Relay360 owns saved templates per authenticated tenant. Open **Email templates** in the dashboard, select a customer workspace or connect a caller key, load an existing template or enter a new name, subject and text/HTML body. Example values are a JSON object of strings. The **Build** tab contains the editable draft and **Save template**. Entering **Preview** automatically renders current unsaved inputs without an API key or sending. Example values live in Preview and update the rendering automatically; **Refresh preview** retries a failed request. Tab switches preserve edits and example values, and opening a new or saved template starts in Build. Preview displays loading and validation/request errors and discards results from older drafts. An unnamed draft uses a preview-only name; saving still requires a valid name and authorized workspace session or connected key. Loaded templates can be edited and previewed without saving those edits. **Save template** creates or replaces the name; concurrent edits are last writer wins.
 
-The same caller key authorizes management and sends. There is no separate editor role. Memory mode loses templates on restart; PostgreSQL mode persists them. No new settings or paid email service are required. Existing raw sends and `type: template` operator-configured provider templates retain their behavior.
+Caller keys authorize management and sends for their tenant. In optional customer mode, workspace owners, admins and editors can save templates and send; viewers can read and preview. Backend membership checks enforce those roles. Memory mode loses templates on restart; PostgreSQL mode persists them. No new settings or paid email service are required. Existing raw sends and `type: template` operator-configured provider templates retain their behavior.
 
 ## HTTP usage
 
@@ -12,7 +12,7 @@ Use `Authorization: Bearer <caller-key>` and `Content-Type: application/json`. `
 {"name":"account-confirmation","subject":"Confirm your account, {{name}}","format":"html","body":"<p>Hello {{name}}</p><a href=\"{{url:confirmation_link}}\">Confirm account</a>"}
 ```
 
-`POST /v1/email-templates/preview` accepts `{"template": <draft object>, "values": <string map>}` and returns `{"subject": "...", "content": {"type":"html", "body":"..."}}`. This operation requires no API key and renders only supplied inputs; it never reads saved templates, enqueues or sends. Listing and saving templates and all message operations still require a valid tenant key.
+`POST /v1/email-templates/preview` accepts `{"template": <draft object>, "values": <string map>}` and returns `{"subject": "...", "content": {"type":"html", "body":"..."}}`. This operation requires no API key and renders only supplied inputs; it never reads saved templates, enqueues or sends. Listing and saving templates and all message operations require a valid tenant key or an authorized customer dashboard session. Preview optionally accepts a supplied `branding` object (`logo_url`, `primary_color`, `footer`, `default_sender`); it validates and applies that object without reading tenant storage.
 
 Send with `POST /v1/messages` and the existing required `Idempotency-Key`:
 
@@ -59,3 +59,7 @@ docker compose -p relay360-template-fixture -f apps/api/tests/fixtures/email-tem
 ```
 
 The smoke test verifies draft preview, saved template persistence across an API restart, original render snapshots after edits, receipt replay, SMTP submission and exactly one matching Postfix mailbox message. PostgreSQL tests additionally cover concurrent replays and tenant isolation. The script requires a disposable localhost database and checks the local Postfix outbound restrictions before sending.
+
+## Workspace branding
+
+Customer workspace settings store reusable branding. HTML saved-template sends include the workspace logo, color and footer; text saved-template sends include the footer. Dashboard preview uses the same renderer with the current unsaved draft and selected workspace branding. Accepted messages snapshot their branding, so subsequent settings changes do not alter queued email or idempotent replays. Raw API email content is unchanged. The operator sender must match the workspace default sender and a currently verified domain for live sends. See [workspace setup](SAAS.md).

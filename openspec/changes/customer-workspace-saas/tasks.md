@@ -9,7 +9,7 @@
 
 ## 3. Customer dashboard and deployment setup
 - [x] 3.1 Add onboarding, workspace selection, settings, member/key/domain workflows and branded unsaved preview; consume shared Accord360 themes/tabs and verify browser workflows.
-- [ ] 3.2 Add independent Auth360 Compose configuration and setup instructions; verify isolated local sign-in without live delivery.
+- [x] 3.2 Add independent Auth360 Compose configuration and setup instructions; verify isolated local sign-in without live delivery.
 
 ## 4. Integration verification
-- [ ] 4.1 Run required Rust checks, web checks, isolation integration tests and strict OpenSpec validation; record actual results and production requirements.
+- [x] 4.1 Run required Rust checks, web checks, isolation integration tests and strict OpenSpec validation; record actual results and production requirements.

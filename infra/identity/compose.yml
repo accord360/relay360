@@ -1,0 +1,41 @@
+# Dedicated Relay360 customer identity installation. Independent of Relay360 delivery.
+name: relay360-identity
+services:
+  identity-db:
+    image: postgres:17-alpine
+    env_file: .local/postgres.env
+    volumes: [identity-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U customer -d relay360_identity"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  identity-mail:
+    image: axllent/mailpit:v1.27.8
+    # API shares this namespace so Auth360's loopback-only local SMTP fixture is valid.
+    ports: ["127.0.0.1:3402:3002", "127.0.0.1:3425:8025"]
+    environment:
+      MP_SMTP_BIND_ADDR: 127.0.0.1:1025
+      MP_SMTP_AUTH_ACCEPT_ANY: "false"
+    restart: unless-stopped
+  identity-api:
+    build:
+      context: ${AUTH360_SOURCE:-../../../auth360}
+      dockerfile: apps/customer-identity-api/Dockerfile
+    network_mode: service:identity-mail
+    env_file: .local/identity-api.env
+    depends_on:
+      identity-db: {condition: service_healthy}
+      identity-mail: {condition: service_started}
+    restart: unless-stopped
+  identity-ui:
+    build:
+      context: ${AUTH360_SOURCE:-../../../auth360}
+      dockerfile: apps/customer-identity-ui/Dockerfile
+    env_file: .local/identity-ui.env
+    ports: ["127.0.0.1:3412:3012"]
+    depends_on: [identity-api]
+    restart: unless-stopped
+volumes:
+  identity-data:

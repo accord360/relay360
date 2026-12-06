@@ -490,3 +490,4 @@ vite.config.ts.timestamp-*
 !apps/web/vendor/*.tgz
 /apps/web/playwright-report/
 /apps/web/test-results/
+/infra/identity/.local/
