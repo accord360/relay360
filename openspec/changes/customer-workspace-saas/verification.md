@@ -33,3 +33,11 @@ The independent identity Compose file and the SaaS overlay both pass `docker com
 Customer authentication remains opt-in. Production activation needs dedicated HTTPS identity/dashboard origins, production Auth360 signing custody, independent TLS SMTP, registered client/callback, gateway/client secrets, durable storage, private networking and operator-provisioned sender policy. A real customer must publish its DNS TXT proof and provider-specific SPF/DKIM/DMARC records. No real domain was verified in this task.
 
 Dashboard sessions are process-local with one-hour maximum/access-token lifetime and 30-minute idle expiry; restarts require sign-in and multiple hosts need sticky routing. DNS ownership evidence expires after seven days; authoritative lookups currently support public IPv4 nameservers and direct TXT records. Owner transfer, delivery history, bounce handling, campaign automation, billing and external deployment remain outside scope. See `docs/SAAS.md` for exact setup and limits.
+
+## Docker runtime packaging and local recovery
+
+A user-triggered local rebuild exposed a packaging defect: the web runtime image copied only `index.mjs` and `proxy.mjs`, so importing the new `auth.mjs` failed and the container restarted. The Dockerfile now includes the entire server directory, including the transitive DNS module. The build context excludes private identity state, browser traces/reports, prebuilt web output and Python caches.
+
+`scripts/verify_web_image.py` built the image and passed default and configured-SaaS startup checks in separate temporary containers without source mounts. Both served health, session and template-page requests, and both imported the authentication and DNS modules. The packaged authentication/DNS unit suite also passed on the image's Node 24 runtime.
+
+After explicit user authorization to recover the failed service, only the existing `relay360-web-1` container was rebuilt/recreated. It is healthy, serves `/templates`, and returns a correct key-free unsaved draft preview through the actual API. API, database and SMTP container IDs were checked before and after and remained unchanged; all are healthy. No volumes were removed or changed. Sign-in remains disabled on this existing stack until the dedicated identity settings are supplied. The independent identity Docker stack itself was not deployed.

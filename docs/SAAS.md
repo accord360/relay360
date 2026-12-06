@@ -65,3 +65,5 @@ docker rm -f relay360-saas-verification
 ```
 
 This requires the Auth360 hosted UI build already present in the reference checkout, uv, Docker and installed Chrome for Playwright. Use `--auth360-source`, `--postgres-container`, `--postgres-port` and `--dist` for isolated alternatives. The verifier creates its own local SMTP capture service and `.test` users; it never sends live email. After the browser journey it stops its temporary Relay360 processes and confirms independent Auth360 recovery mail still reaches capture. It removes its fixture databases and preserves temporary logs for diagnosis. The standalone Compose configurations are validated separately; this verifier does not deploy the Compose stack.
+
+For dashboard packaging checks without touching project services, run `python3 scripts/verify_web_image.py`. It builds the web image, tests default and SaaS-configured startup in disposable containers, and checks transitive server imports without source mounts.

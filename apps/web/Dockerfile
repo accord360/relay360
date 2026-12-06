@@ -11,7 +11,7 @@ FROM node:24-slim
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=build /app/dist ./dist
-COPY apps/web/server/index.mjs apps/web/server/proxy.mjs ./server/
+COPY apps/web/server/ ./server/
 USER node
 EXPOSE 3000
 CMD ["node", "server/index.mjs"]

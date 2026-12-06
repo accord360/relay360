@@ -9,3 +9,8 @@ target
 delivery.json
 *.sqlite*
 node_modules
+infra/identity/.local
+apps/web/dist
+apps/web/test-results
+apps/web/playwright-report
+**/__pycache__

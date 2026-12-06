@@ -13,3 +13,5 @@
 
 ## 4. Integration verification
 - [x] 4.1 Run required Rust checks, web checks, isolation integration tests and strict OpenSpec validation; record actual results and production requirements.
+
+- [x] 4.2 Package all dashboard runtime modules, verify default and SaaS image startup in isolated containers, then restore only the failed local web service and verify health.
