@@ -44,7 +44,7 @@ Customer mode adds hosted signup/sign-in, workspace onboarding/selection, roles,
 
 Source: the separate **Accord360 UI** repository at `/Users/akshaypc/Developer/accord360-ui`. Its gallery and shadcn primitives are owned there. Relay360 has no parallel shadcn setup or shared component/theme source. Its CSS is limited to messaging workflow layout and references the library's tokens.
 
-`package.json` declares `@accord360/ui` as `file:vendor/accord360-ui-0.4.0.tgz`. The tarball is a real built artifact from `accord360-ui/artifacts`, intentionally included as a distribution dependency (not unpacked source). The lockfile pins its integrity. `vendor/provenance.json` records its source/version and SHA-256. A clean `npm ci` and Docker build need only this repository, never an external filesystem import or sibling symlink. Nothing is published automatically.
+`package.json` declares `@accord360/ui` as `file:vendor/accord360-ui-0.4.1.tgz`. The tarball is a real built artifact from `accord360-ui/artifacts`, intentionally included as a distribution dependency (not unpacked source). The lockfile pins its integrity. `vendor/provenance.json` records its source/version and SHA-256. A clean `npm ci` and Docker build need only this repository, never an external filesystem import or sibling symlink. Nothing is published automatically.
 
 To adopt a new library artifact after building/packing it in its owning repository:
 
