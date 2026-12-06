@@ -21,6 +21,8 @@ parser.add_argument('--auth360-binary',type=Path,required=True)
 parser.add_argument('--postgres-container',default='relay360-saas-verification')
 parser.add_argument('--postgres-port',type=int,default=55439)
 parser.add_argument('--dist',default='/tmp/relay360-saas-dist')
+parser.add_argument('--template-smtp-container')
+parser.add_argument('--template-smtp-port',type=int)
 args=parser.parse_args()
 state=Path(tempfile.mkdtemp(prefix='relay360-saas-identity-'));processes=[]
 # Deliberately no inheritance of project .env or CUSTOMER_/RELAY360_ secrets.
@@ -77,12 +79,24 @@ try:
     ui=start(['node','scripts/start.mjs'],args.auth360_source/'apps/customer-identity-ui',ui_env,'identity-ui');ready('http://localhost:35412/health/ready',ui)
     subprocess.run(['python3',str(ROOT/'infra/identity/configure.py')],env={**base,'RELAY360_IDENTITY_STATE_DIR':str(private),'RELAY360_IDENTITY_SETUP_API':'http://localhost:35402','RELAY360_IDENTITY_PUBLIC_API':'http://localhost:35402','RELAY360_IDENTITY_RELAY_ORIGIN':'http://localhost:35170'},check=True)
     relay_env=envfile(private/'relay-api.env');relay_env.update(RELAY360_BIND='127.0.0.1:35808',RELAY360_API_KEY='fixture-local-operator-key',RELAY360_TENANT='local',RELAY360_DATABASE_URL=f'postgres://postgres:fixture-only@127.0.0.1:{args.postgres_port}/{relay_db}',RELAY360_DELIVERY_MODE='simulate',RELAY360_DELIVERY_CONFIG=str(ROOT/'config/simulation.json'))
+    fixture_config = None
+    if args.template_smtp_container:
+        assert args.postgres_container.startswith('relay360-template-check-')
+        assert args.template_smtp_container.startswith('relay360-template-mail-')
+        assert args.template_smtp_port and 1 <= args.template_smtp_port <= 65535
+        policy=state/'operator-smtp.json'
+        policy.write_text(json.dumps({'senders':[{'tenant':'local','id':'local-email','verified':True,'provider':{'type':'smtp','host':'127.0.0.1','port':args.template_smtp_port,'from':'fixture@relay360.test','tls':'none'}}]}))
+        relay_env.update(RELAY360_DELIVERY_MODE='live',RELAY360_DELIVERY_CONFIG=str(policy))
+        fixture_config=state/'template-smtp.json'
+        fixture_config.write_text(json.dumps({'postgres':args.postgres_container,'database':relay_db,'smtp':args.template_smtp_container,'smtp_port':args.template_smtp_port,'binary':str(ROOT/'target/debug/relay360-api'),'env':{**base,**relay_env}}))
+        fixture_config.chmod(0o600)
     relay=start([str(ROOT/'target/debug/relay360-api')],ROOT,relay_env,'relay-api')
     # The API deliberately exposes no public readiness path; startup migration is checked by dashboard session.
     time.sleep(1)
     web_env=envfile(private/'relay.env');web_env.update(RELAY360_API_ORIGIN='http://localhost:35808',RELAY360_OIDC_INTERNAL_ORIGIN='http://localhost:35402',HOST='127.0.0.1',PORT='35170',RELAY360_WEB_DIST=args.dist,RELAY360_DELIVERY_MODE='simulate')
+    if fixture_config: web_env['RELAY360_DELIVERY_MODE']='local_smtp'
     web=start(['node','server/index.mjs'],ROOT/'apps/web',web_env,'relay-web');ready('http://localhost:35170/healthz',web)
-    result=subprocess.run(['npx','playwright','test','tests/saas-live.spec.ts','--output','/tmp/relay360-saas-live-results'],cwd=ROOT/'apps/web',env={**base,'RELAY360_E2E_URL':'http://localhost:35170','RELAY360_SAAS_LIVE':'true','RELAY360_CAPTURE_MAIL_FILE':str(state/'mail.json'),'RELAY360_IDENTITY_DIRECTORY':relay_env['RELAY360_OIDC_ISSUER'].rsplit('/',1)[1],'RELAY360_FIXTURE_OPERATOR_FILE':str(private/'operator.json')})
+    result=subprocess.run(['npx','playwright','test','tests/saas-live.spec.ts','--output','/tmp/relay360-saas-live-results'],cwd=ROOT/'apps/web',env={**base,'RELAY360_E2E_URL':'http://localhost:35170','RELAY360_SAAS_LIVE':'true','RELAY360_CAPTURE_MAIL_FILE':str(state/'mail.json'),'RELAY360_IDENTITY_DIRECTORY':relay_env['RELAY360_OIDC_ISSUER'].rsplit('/',1)[1],'RELAY360_FIXTURE_OPERATOR_FILE':str(private/'operator.json'),**({'RELAY360_TEMPLATE_SMTP_CONFIG':str(fixture_config)} if fixture_config else {})})
     if result.returncode:raise RuntimeError('SaaS browser verification failed; logs in '+str(state))
     # Prove recovery mail is independent while both isolated Relay360 processes are unavailable.
     web.terminate(); web.wait(timeout=15); relay.terminate(); relay.wait(timeout=15)

@@ -160,7 +160,7 @@ test("real hosted sign-in protects dashboard routes and manages templates withou
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   await page.getByLabel("Example values (JSON)").fill('{"name":"Sam"}');
   await expect(
-    page.getByRole("tabpanel",{name:"Preview",exact:true}).locator("pre"),
+    page.getByRole("tabpanel", { name: "Preview", exact: true }).locator("pre"),
   ).toContainText("Verification footer");
   await page.getByRole("tab", { name: "Request body", exact: true }).click();
   await expect(page.getByLabel("Email request body")).toContainText(
@@ -177,11 +177,12 @@ test("real hosted sign-in protects dashboard routes and manages templates withou
   expect(templateRequests).toContain("POST");
   await page.reload();
   await page
-    .getByRole("button", { name: "Load templates", exact: true })
+    .getByRole("button", { name: "Refresh library", exact: true })
     .click();
   await page
-    .getByLabel("Saved template", { exact: true })
-    .selectOption("welcome");
+    .locator(".template-list-item")
+    .filter({ hasText: "welcome" })
+    .click();
   await expect(page.getByLabel("Template body", { exact: true })).toHaveValue(
     "Unsaved {{name}}",
   );
@@ -198,8 +199,9 @@ test("real hosted sign-in protects dashboard routes and manages templates withou
   await expect(page.getByLabel("Template library")).toHaveValue("local");
   await page.getByRole("button", { name: "New template", exact: true }).click();
   await page
-    .getByLabel("Saved template", { exact: true })
-    .selectOption("browser-copy");
+    .locator(".template-list-item")
+    .filter({ hasText: "browser-copy" })
+    .click();
   await expect(page.getByLabel("Template body", { exact: true })).toHaveValue(
     "Browser content",
   );
@@ -256,7 +258,168 @@ test("real hosted sign-in protects dashboard routes and manages templates withou
     { headers: { Authorization: "Bearer " + admin.access_token } },
   );
   expect(JSON.stringify(await customers.json())).toContain(email);
+  if (process.env.RELAY360_TEMPLATE_SMTP_CONFIG) {
+    const fixture = process.env.RELAY360_TEMPLATE_SMTP_CONFIG;
+    const saved = {
+      name: "account-confirmation",
+      subject: "Account confirmation for {{name}}",
+      format: "html",
+      body: '<p>Confirm {{name}}</p><a href="{{url:confirmation_link}}">Confirm account</a>',
+    };
+    const values = {
+      name: "Alex",
+      confirmation_link: "https://example.test/confirm",
+    };
+    const payload = {
+      channel: "email",
+      sender_id: "local-email",
+      to: "fixture@relay360.test",
+      purpose: "transactional",
+      content: { type: "saved_template", name: saved.name, values },
+    };
+    expect(
+      (
+        await page.request.post(base + "/api/v1/email-templates", {
+          headers: { Origin: base },
+          data: saved,
+        })
+      ).status(),
+    ).toBe(204);
+    // Even Local SMTP does not authorize an unprovisioned customer workspace.
+    expect(
+      (
+        await page.request.post(base + "/api/v1/messages", {
+          headers: {
+            Origin: base,
+            "Idempotency-Key": "unprovisioned-workspace",
+          },
+          data: payload,
+        })
+      ).status(),
+    ).toBe(403);
+    await page.goto(base + "/dashboard/settings");
+    await page.getByLabel("Default sender email").fill("fixture@relay360.test");
+    await page
+      .getByRole("button", { name: "Save branding", exact: true })
+      .click();
+    await expect(page.getByRole("status")).toContainText("Branding saved");
+    expect(
+      (
+        await page.request.post(
+          base + "/api/dashboard/workspaces/" + workspace,
+          {
+            headers: { Origin: base },
+            data: { action: "connect_domain", domain: "relay360.test" },
+          },
+        )
+      ).ok(),
+    ).toBe(true);
+    execFileSync(
+      "python3",
+      [
+        "../../scripts/provision_template_fixture.py",
+        fixture,
+        "provision",
+        workspace,
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    await page.goto(base + "/dashboard");
+    await page
+      .getByRole("button", { name: "Use saved template", exact: true })
+      .click();
+    await page
+      .getByLabel("Saved workspace template")
+      .selectOption("account-confirmation");
+    await page.getByLabel("Sender ID", { exact: true }).fill("local-email");
+    await page.getByLabel(/^Recipient email/).fill("fixture@relay360.test");
+    await page.getByLabel("name", { exact: true }).fill("Alex");
+    await page
+      .getByLabel("confirmation_link", { exact: true })
+      .fill(values.confirmation_link);
+    const preview = page.getByLabel("Rendered template preview");
+    await expect(preview).toContainText("Account confirmation for Alex");
+    await expect(
+      page
+        .frameLocator('iframe[title="Saved template email preview"]')
+        .getByText("Confirm Alex", { exact: true }),
+    ).toBeVisible();
+    const acceptance = page.waitForResponse(
+      (response) =>
+        response.url() === base + "/api/v1/messages" &&
+        response.request().method() === "POST",
+    );
+    await page
+      .getByRole("button", { name: "Queue message", exact: true })
+      .click();
+    const response = await acceptance;
+    expect(response.status()).toBe(202);
+    expect(response.request().headers().authorization).toBeUndefined();
+    expect(response.request().postDataJSON()).toEqual(payload);
+    const receipt = await response.json();
+    await expect(
+      page.getByRole("heading", { name: "Message accepted", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (
+            await (
+              await page.request.get(
+                base + "/api/v1/messages/" + receipt.message_id,
+              )
+            ).json()
+          ).status,
+      )
+      .toBe("submitted");
+    // Changing the source after acceptance cannot change an exact retry's original snapshot.
+    expect(
+      (
+        await page.request.post(base + "/api/v1/email-templates", {
+          headers: { Origin: base },
+          data: { ...saved, subject: "Changed after acceptance" },
+        })
+      ).status(),
+    ).toBe(204);
+    const replay = await page.request.post(base + "/api/v1/messages", {
+      headers: {
+        Origin: base,
+        "Idempotency-Key": response.request().headers()["idempotency-key"],
+      },
+      data: payload,
+    });
+    expect(replay.status()).toBe(202);
+    expect(await replay.json()).toEqual(receipt);
+    await expect
+      .poll(
+        () => {
+          try {
+            return JSON.parse(
+              execFileSync(
+                "python3",
+                [
+                  "../../scripts/provision_template_fixture.py",
+                  fixture,
+                  "mail",
+                  receipt.message_id,
+                ],
+                { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+              ),
+            ).matches;
+          } catch {
+            return 0;
+          }
+        },
+        { timeout: 20000 },
+      )
+      .toBe(1);
+    await page.screenshot({
+      path: "/tmp/relay360-saved-template-accepted.png",
+      fullPage: true,
+    });
+  }
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(base + "/");
   await page.goto(base + "/dashboard/templates");
   await expect(page).toHaveURL(base + "/");
   await expect(page.getByLabel("Template body", { exact: true })).toHaveCount(

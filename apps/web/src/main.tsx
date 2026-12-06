@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  useRouterState,
   createRootRoute,
   createRoute,
   createRouter,
@@ -26,6 +27,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import {
+  FileText,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -78,8 +80,14 @@ import {
 } from "@accord360/ui";
 import "@accord360/ui/theme.css";
 import "./styles.css";
-import { CustomerProvider, useCustomer, WorkspaceSettings } from "./customer";
+import {
+  CustomerProvider,
+  useCustomer,
+  WorkspaceSettings,
+  SenderReadiness,
+} from "./customer";
 import { TemplateEditor } from "./templates";
+import { SavedTemplateFields, useComposeTemplate } from "./compose-template";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -261,6 +269,20 @@ function Shell() {
   const [epoch, setEpoch] = useState(0);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const customer = useCustomer();
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const section = pathname.endsWith("/templates")
+    ? "Email templates"
+    : pathname.endsWith("/lookup")
+      ? "Message lookup"
+      : pathname.endsWith("/settings")
+        ? "Workspace settings"
+        : pathname.endsWith("/guide")
+          ? "API guide"
+          : "Compose message";
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState("");
   useEffect(() => {
     if (customer.ready && !customer.session.authenticated)
       window.location.replace("/");
@@ -305,11 +327,44 @@ function Shell() {
   const navigation = (
     <>
       <div className="relay-context">
-        <span className="eyebrow">WORKSPACE</span>
-        <strong>
-          <Layers size={15} /> {customer.detail?.name || "Draft studio"}
-        </strong>
-        <small>One API. Every message.</small>
+        <label className="eyebrow" htmlFor="workspace-switcher">
+          ACTIVE WORKSPACE
+        </label>
+        <Select
+          id="workspace-switcher"
+          aria-label="Switch workspace"
+          value={customer.session.workspace || ""}
+          disabled={switching}
+          onChange={async (event) => {
+            setSwitching(true);
+            setSwitchError("");
+            try {
+              await customer.select(event.target.value);
+            } catch (error) {
+              setSwitchError((error as Error).message);
+            } finally {
+              setSwitching(false);
+            }
+          }}
+        >
+          {!customer.session.workspace && (
+            <option value="">Choose a workspace</option>
+          )}
+          {customer.session.workspaces?.map((workspace) => (
+            <option key={workspace.id} value={workspace.id}>
+              {workspace.name}
+            </option>
+          ))}
+        </Select>
+        <small>
+          {switching
+            ? "Switching workspace…"
+            : `${customer.detail?.role || "Member"} access`}
+        </small>
+        <Link to="/dashboard/settings" className="workspace-manage">
+          Manage workspace <ArrowUpRight size={12} />
+        </Link>
+        {switchError && <p role="alert">{switchError}</p>}
       </div>
       <NavGroup label="Messaging">
         <NavLink
@@ -406,11 +461,6 @@ function Shell() {
       ) : customer.session.enabled ? (
         <a href="/auth/login">Sign in</a>
       ) : null}
-      {customer.session.authenticated && (
-        <Link to="/dashboard/settings">
-          {customer.detail?.name || "Choose workspace"}
-        </Link>
-      )}
     </>
   );
   return (
@@ -445,7 +495,8 @@ function Shell() {
           navigation={navigation}
           header={
             <span className="relay-breadcrumb">
-              Relay360 <ChevronRight size={14} /> Messaging
+              <span>{customer.detail?.name || "Relay360"}</span>{" "}
+              <ChevronRight size={14} /> <strong>{section}</strong>
             </span>
           }
           headerActions={<div className="relay-header-actions">{actions}</div>}
@@ -536,7 +587,9 @@ const initial = () => ({
   to: "",
   purpose: "transactional" as "transactional" | "promotional",
   subject: "",
-  content: "text" as "text" | "html" | "template",
+  content: "text" as "text" | "html" | "template" | "saved_template",
+  savedTemplate: "",
+  templateValues: {} as Record<string, string>,
   body: "",
   template: "welcome",
   parameters: "{}",
@@ -547,6 +600,7 @@ const initial = () => ({
 });
 function Compose() {
   const session = useSession();
+  const customer = useCustomer();
   const [draft, setDraft] = useState(initial);
   const [validation, setValidation] = useState<Error | null>(null);
   const [attempt, setAttempt] = useState<{
@@ -560,13 +614,45 @@ function Compose() {
   ) => setDraft((old) => ({ ...old, [key]: value }));
   const mutation = useMutation({
     mutationFn: (frozen: { payload: SendRequest; key: string }) =>
-      api<Receipt>(session.key, "", {
-        payload: frozen.payload,
-        idempotency: frozen.key,
-        signal: session.signal,
-      }),
+      api<Receipt>(
+        frozen.payload.channel === "email" &&
+          frozen.payload.content.type === "saved_template"
+          ? "__dashboard__"
+          : session.key,
+        "",
+        {
+          payload: frozen.payload,
+          idempotency: frozen.key,
+          signal: session.signal,
+        },
+      ),
   });
   const locked = !!attempt;
+  const savedEmail =
+    draft.channel === "email" && draft.content === "saved_template";
+  const savedState = useComposeTemplate({
+    workspace: customer.session.workspace,
+    enabled: savedEmail,
+    name: draft.savedTemplate,
+    values: draft.templateValues,
+    branding: customer.detail?.branding,
+    signal: session.signal,
+  });
+  const savedReady =
+    !!savedState.template &&
+    savedState.complete &&
+    savedState.rendered.isSuccess &&
+    !savedState.rendered.isFetching &&
+    !savedState.library.isFetching &&
+    !savedState.library.error;
+  function useSavedTemplate() {
+    setDraft((old) => ({
+      ...old,
+      content: "saved_template",
+      purpose: "transactional",
+    }));
+    setValidation(null);
+  }
   function parameters(value: string) {
     const parsed: unknown = JSON.parse(value);
     if (
@@ -581,10 +667,15 @@ function Compose() {
     return parsed as Record<string, string>;
   }
   function validateDraft() {
+    if (savedEmail && (!savedReady || draft.purpose !== "transactional"))
+      throw Error(
+        "Select a saved workspace template and resolve its preview values before sending transactional email.",
+      );
     if (!session.channels[draft.channel])
       throw Error("This channel is disabled by the operator.");
     if (
       draft.channel === "email" &&
+      !savedEmail &&
       (!draft.subject.trim() ||
         /[\r\n]/.test(draft.subject) ||
         [...draft.subject].length > 998)
@@ -594,7 +685,7 @@ function Compose() {
       );
     if (
       draft.channel === "sms" ||
-      (draft.channel === "email" && draft.content !== "template")
+      (draft.channel === "email" && draft.content !== "template" && !savedEmail)
     ) {
       const limit = draft.channel === "sms" ? 1600 : 262144;
       if (!draft.body.trim() || [...draft.body].length > limit)
@@ -605,6 +696,17 @@ function Compose() {
   }
   function payload(): SendRequest {
     const base = { sender_id: draft.sender.trim(), to: draft.to.trim() };
+    if (draft.channel === "email" && savedEmail)
+      return {
+        channel: "email",
+        ...base,
+        purpose: "transactional",
+        content: {
+          type: "saved_template",
+          name: draft.savedTemplate,
+          values: draft.templateValues,
+        },
+      };
     if (draft.channel === "email")
       return {
         channel: "email",
@@ -618,7 +720,7 @@ function Compose() {
                 template_id: draft.template.trim(),
                 parameters: parameters(draft.parameters),
               }
-            : { type: draft.content, body: draft.body },
+            : { type: draft.content as "text" | "html", body: draft.body },
       };
     if (draft.channel === "whatsapp")
       return {
@@ -704,7 +806,7 @@ function Compose() {
       <PageHeading
         eyebrow="MESSAGING"
         title="Compose a message"
-        description="One recipient, one channel. Your API handles the rest."
+        description="Send a transactional email with a traceable acceptance receipt."
       >
         <Link
           className="a360-button a360-button--secondary"
@@ -715,6 +817,7 @@ function Compose() {
           <ArrowUpRight size={14} />
         </Link>
       </PageHeading>
+      <SenderReadiness compact />
       <ModeNotice />
       <div className="composer-grid">
         <Card className="composer">
@@ -737,6 +840,24 @@ function Compose() {
               </Button>
             )}
           </CardHeader>
+          {draft.channel === "email" && !savedEmail && (
+            <div className="compose-template-entry">
+              <FileText size={17} />
+              <div>
+                <strong>Start with a saved email</strong>
+                <p>Choose a workspace template and fill in its values.</p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={locked}
+                onClick={useSavedTemplate}
+              >
+                Use saved template
+              </Button>
+            </div>
+          )}
           <form onSubmit={submit}>
             <fieldset disabled={locked}>
               <legend className="sr-only">Message content</legend>
@@ -820,6 +941,7 @@ function Compose() {
                   <FormField label="Message purpose">
                     <Select
                       value={draft.purpose}
+                      disabled={savedEmail}
                       onChange={(e) =>
                         field("purpose", e.target.value as typeof draft.purpose)
                       }
@@ -844,27 +966,37 @@ function Compose() {
                 </h3>
                 {draft.channel === "email" && (
                   <>
-                    <FormField label="Subject">
-                      <TextField
-                        required
-                        value={draft.subject}
-                        onChange={(e) => field("subject", e.target.value)}
-                        placeholder="Give your message a subject"
-                      />
-                    </FormField>
+                    {!savedEmail && (
+                      <FormField label="Subject">
+                        <TextField
+                          required
+                          value={draft.subject}
+                          onChange={(e) => field("subject", e.target.value)}
+                          placeholder="Give your message a subject"
+                        />
+                      </FormField>
+                    )}
                     <FormField label="Content format">
                       <Select
                         value={draft.content}
-                        onChange={(e) =>
-                          field(
-                            "content",
-                            e.target.value as typeof draft.content,
-                          )
-                        }
+                        onChange={(e) => {
+                          if (e.target.value === "saved_template")
+                            useSavedTemplate();
+                          else
+                            field(
+                              "content",
+                              e.target.value as typeof draft.content,
+                            );
+                        }}
                       >
                         <option value="text">Plain text</option>
                         <option value="html">HTML</option>
-                        <option value="template">Configured template</option>
+                        <option value="saved_template">
+                          Saved workspace template
+                        </option>
+                        <option value="template">
+                          Configured API template alias
+                        </option>
                       </Select>
                     </FormField>
                   </>
@@ -899,7 +1031,31 @@ function Compose() {
                     </div>
                   </>
                 )}
-                {hasTemplate ? (
+                {savedEmail ? (
+                  <SavedTemplateFields
+                    state={savedState}
+                    name={draft.savedTemplate}
+                    values={draft.templateValues}
+                    locked={locked}
+                    workspaceName={customer.detail?.name || "your workspace"}
+                    localSmtp={session.mode === "local_smtp"}
+                    select={(name) => {
+                      setDraft((old) => ({
+                        ...old,
+                        savedTemplate: name,
+                        templateValues: {},
+                      }));
+                      setValidation(null);
+                    }}
+                    change={(name, value) => {
+                      field("templateValues", {
+                        ...draft.templateValues,
+                        [name]: value,
+                      });
+                      setValidation(null);
+                    }}
+                  />
+                ) : hasTemplate ? (
                   <>
                     {(draft.channel === "email" ||
                       draft.preset === "custom") && (
@@ -923,6 +1079,13 @@ function Compose() {
                             }
                             placeholder="Configured template alias"
                           />
+                          {draft.channel === "email" && (
+                            <small>
+                              {session.mode === "local_smtp"
+                                ? "Local SMTP renders saved workspace templates or inline text/HTML. Configured API aliases require a compatible provider policy."
+                                : "An operator-configured provider alias; separate from the saved workspace library."}
+                            </small>
+                          )}
                         </FormField>
                         <label>
                           Named parameters (JSON)
@@ -1025,6 +1188,18 @@ function Compose() {
             {mutation.error && (
               <div className="form-feedback">
                 <Failure error={mutation.error} />
+                {savedEmail &&
+                  session.mode === "local_smtp" &&
+                  mutation.error instanceof ApiError &&
+                  mutation.error.status === 403 && (
+                    <p className="template-send-note">
+                      Local SMTP still requires an operator-provisioned sender
+                      for this workspace, matching its default sender and
+                      verified domain. Ask your operator to provision the local
+                      fixture policy; connecting a key for another tenant will
+                      not grant workspace template access.
+                    </p>
+                  )}
               </div>
             )}
             {locked && !mutation.isPending && (
@@ -1037,11 +1212,15 @@ function Compose() {
             <div className="form-actions">
               <span>
                 <ShieldCheck size={15} />
-                {session.key
-                  ? "Connected to your API"
-                  : "Connect your API to send"}
+                {savedEmail
+                  ? "Using your workspace session"
+                  : session.key
+                    ? session.key === "__dashboard__"
+                      ? "Using your workspace session"
+                      : "Connected to your API"
+                    : "Connect your API to send"}
               </span>
-              {
+              {!savedEmail && (
                 <Button
                   type="button"
                   variant="secondary"
@@ -1051,7 +1230,7 @@ function Compose() {
                     ? "API connected"
                     : "Connect API"}
                 </Button>
-              }
+              )}
               {locked && (
                 <Button
                   type="button"
@@ -1067,7 +1246,11 @@ function Compose() {
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={mutation.isPending || !session.canWrite}
+                  disabled={
+                    mutation.isPending ||
+                    !session.canWrite ||
+                    (!locked && savedEmail && !savedReady)
+                  }
                 >
                   {mutation.isPending
                     ? "Submitting…"
@@ -1220,7 +1403,6 @@ function Lookup() {
         title="Message lookup"
         description="Follow a message from acceptance to its latest known status."
       />
-      <ModeNotice />
       <Card className="lookup-panel">
         <CardHeader className="panel-heading">
           <div>
@@ -1564,6 +1746,7 @@ function Templates() {
   return (
     <TemplateEditor
       key={`${customer.session.workspace || "local"}:${session.epoch}`}
+      workspaceName={customer.detail?.name}
       branding={customer.detail?.branding}
       draftScope={customer.session.workspace || "local"}
       canSave={customer.detail?.role !== "viewer"}

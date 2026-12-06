@@ -81,3 +81,27 @@ For dashboard packaging checks without touching project services, run `python3 s
 `python3 scripts/verify_local_saas.py` exercises the configured local Compose stack using fresh browser contexts and captured `.test` verification mail. It checks actual hosted signup/sign-in, onboarding, workspace template saving without a key, local save/reopen, unsaved preview/request tabs, protected/legacy/unknown routes, tenant denial, unauthenticated sending denial, appearance and sign-out. It creates fixture accounts/workspaces in the local databases and never touches existing browser tabs.
 
 See [standalone Auth360 email delivery](AUTH360_EMAIL.md) for the independent Docker sending API, local capture and strict deployment configuration. It has no dashboard or Auth360 authentication dependency.
+
+## Dashboard UI preview
+
+Build the web assets with `npm --prefix apps/web run build`, then run `node scripts/preview_web.mjs`. Open `http://localhost:3171/dashboard/templates`. This separate loopback preview uses sample workspace/template data, does not read environment credentials, and never proxies to the real API or sends mail. Template edits live only in preview memory; browser-local copies belong to this separate origin. Stop the preview process to end it. It does not reload or replace any Compose service.
+
+The template screen loads the selected library automatically, supports name/subject search and keeps Save available across editor tabs and scrolling. Workspace selection is in the sidebar (Menu on narrow screens). Browser/workspace storage is explicitly labeled, with separate restored drafts. Workspace settings surface sender/domain setup; verified ownership does not attest operator transport readiness.
+
+## Compose with saved workspace templates
+
+In Compose, choose **Use saved template** or select **Saved workspace template** under Content format. The list uses the current workspace session, independently of a sending API key. Select a saved name and enter the discovered values. Relay360's existing server renderer validates and previews the subject/body, including safe HTML and URL interpolation. The saved subject is authoritative; edit the template to change it. Plain text, HTML and operator-configured provider aliases remain separate options. Browser-local drafts must first be saved to the workspace to appear here.
+
+Queueing submits the existing `saved_template` name/values schema with the workspace session. The application resolves that workspace's saved version, applies branding and snapshots rendered subject/content at acceptance. Exact retries keep the same payload and idempotency key; later template edits cannot alter an accepted message. Preview does not reserve a template version or send mail.
+
+Local SMTP supports these saved templates because the server renders them into transactional text or HTML before dispatch. Configured provider template aliases are not the same path and are not supported by the SMTP adapter. A mode label is not authorization: the bundled `local-email` policy belongs to operator tenant `local`; an Agent360/customer workspace still needs deliberate operator provisioning of its exact workspace tenant/sender, a matching default sender and current workspace-bound domain evidence. No automatic tenant fallback or policy relaxation is performed by the UI. Existing Postfix configuration restricts delivery to its local fixture mailbox.
+
+For a disposable end-to-end check, build the web and API, then run:
+
+```sh
+npm --prefix apps/web run build
+cargo build --workspace --locked
+python3 scripts/verify_saved_template_smtp.py --auth360-binary /absolute/path/to/customer-identity-api
+```
+
+This starts fresh PostgreSQL and restricted Postfix containers, real isolated Auth360/API/web processes and fresh browser accounts. Reserved-domain evidence is synthetic fixture setup in the disposable database only. The test verifies denial before provisioning, session-authorized template selection/rendering, durable acceptance, one Postfix mailbox message, and exact replay after editing the source template. It removes only its own containers/volumes and processes. It does not configure any existing workspace, send public email or assert inbox delivery beyond the local fixture mailbox. Auth360 source defaults to the sibling checkout; use `--auth360-source` for a separate built checkout. Chrome, Docker, uv and the built hosted identity UI are required.

@@ -14,6 +14,9 @@ import {
   Select,
   PageHeader,
 } from "@accord360/ui";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, ShieldCheck } from "lucide-react";
+
 export type Branding = {
   logo_url: string;
   primary_color: string;
@@ -125,6 +128,62 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     </Context.Provider>
   );
 }
+export function SenderReadiness({ compact = false }: { compact?: boolean }) {
+  const { detail } = useCustomer();
+  if (!detail) return null;
+  const canManage = detail.role === "owner" || detail.role === "admin";
+  const sender = detail.branding.default_sender;
+  const domain = sender.split("@")[1]?.toLowerCase();
+  const verified =
+    !!domain &&
+    !!detail.domains?.some(
+      (d) => d.domain.toLowerCase() === domain && d.verified,
+    );
+  return (
+    <section
+      className={`sender-readiness ${compact ? "compact" : ""}`}
+      aria-label="Sending identity"
+    >
+      <div className="readiness-icon">
+        <ShieldCheck size={19} />
+      </div>
+      <div>
+        <span className="eyebrow">SENDING IDENTITY</span>
+        <h2>
+          {!sender
+            ? "Set up your sending identity"
+            : !verified
+              ? "Verify your sender’s domain"
+              : "Domain ownership verified"}
+        </h2>
+        <p>
+          {!sender
+            ? canManage
+              ? "Add a default sender and connect its domain to prepare workspace email."
+              : "Ask a workspace admin to add a default sender and verify its domain."
+            : !verified
+              ? `${sender} · Domain ownership still needs verification.`
+              : `${sender} · Live sending also requires an operator-approved transport and sender.`}
+        </p>
+      </div>
+      <Link
+        to="/dashboard/settings"
+        hash="sending-identity"
+        className="readiness-action"
+      >
+        {!canManage
+          ? "View setup"
+          : !sender
+            ? "Set up sender"
+            : !verified
+              ? "Verify domain"
+              : "Review setup"}
+        <ArrowRight size={14} />
+      </Link>
+    </section>
+  );
+}
+
 export function WorkspaceSettings() {
   const {
     session,
@@ -223,78 +282,92 @@ export function WorkspaceSettings() {
           {notice}
         </pre>
       )}
-      <Card>
-        <h2>Workspaces</h2>
-        <p>Signed in as {session.email}</p>
-        <FormField label="Active workspace">
-          <Select
-            value={session.workspace || ""}
-            disabled={busy}
-            onChange={(e) => void run(() => select(e.target.value))}
-          >
-            <option value="">Choose a workspace</option>
-            {session.workspaces?.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name} · {w.role}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(async () => {
-              const created = await customerRequest<Workspace>(
-                "/api/dashboard/workspaces",
-                { name },
-              );
-              await select(created.id);
-              setName("");
-            });
-          }}
-        >
-          <FormField label="New workspace name">
-            <TextField
-              value={name}
-              maxLength={100}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </FormField>
-          <Button type="submit" disabled={busy || !name.trim()}>
-            Create workspace
-          </Button>
-        </form>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(async () => {
-              const result = await customerRequest<{ workspace: string }>(
-                "/api/dashboard/invitations/accept",
-                { invitation },
-              );
-              await select(result.workspace);
-              setInvitation("");
-              window.history.replaceState(null, "", "/dashboard/settings");
-            });
-          }}
-        >
-          <FormField label="Team invitation code">
-            <TextField
-              value={invitation}
-              onChange={(e) => setInvitation(e.target.value)}
-              required
-              autoComplete="off"
-            />
-          </FormField>
-          <Button type="submit" disabled={busy || !invitation}>
-            Join workspace
-          </Button>
-        </form>
+      <Card className="workspace-management">
+        <details open={!detail}>
+          <summary>
+            Workspace access
+            <span>
+              {detail
+                ? `${detail.name} · ${detail.role}`
+                : "Create or join a workspace"}
+            </span>
+          </summary>
+          <div className="workspace-management-body">
+            <h2>Workspaces</h2>
+            <p>Signed in as {session.email}</p>
+            <FormField label="Active workspace">
+              <Select
+                value={session.workspace || ""}
+                disabled={busy}
+                onChange={(e) => void run(() => select(e.target.value))}
+              >
+                <option value="">Choose a workspace</option>
+                {session.workspaces?.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} · {w.role}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  const created = await customerRequest<Workspace>(
+                    "/api/dashboard/workspaces",
+                    { name },
+                  );
+                  await select(created.id);
+                  setName("");
+                });
+              }}
+            >
+              <FormField label="New workspace name">
+                <TextField
+                  value={name}
+                  maxLength={100}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </FormField>
+              <Button type="submit" disabled={busy || !name.trim()}>
+                Create workspace
+              </Button>
+            </form>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  const result = await customerRequest<{ workspace: string }>(
+                    "/api/dashboard/invitations/accept",
+                    { invitation },
+                  );
+                  await select(result.workspace);
+                  setInvitation("");
+                  window.history.replaceState(null, "", "/dashboard/settings");
+                });
+              }}
+            >
+              <FormField label="Team invitation code">
+                <TextField
+                  value={invitation}
+                  onChange={(e) => setInvitation(e.target.value)}
+                  required
+                  autoComplete="off"
+                />
+              </FormField>
+              <Button type="submit" disabled={busy || !invitation}>
+                Join workspace
+              </Button>
+            </form>
+          </div>
+        </details>
       </Card>
       {detail && (
         <>
-          <Card>
+          <SenderReadiness />
+          <Card id="sending-identity">
+            <span className="eyebrow">SENDER & APPEARANCE</span>
             <h2>Email branding</h2>
             <p>
               Your role: {detail.role}. Branding is reused in email preview.
@@ -345,6 +418,7 @@ export function WorkspaceSettings() {
           {manage && (
             <>
               <Card>
+                <span className="eyebrow">DOMAIN OWNERSHIP</span>
                 <h2>Sending domains</h2>
                 <p>
                   Connect a domain you already own. Add the TXT record at your

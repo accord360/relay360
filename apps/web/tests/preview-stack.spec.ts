@@ -57,8 +57,9 @@ test("real draft preview and authenticated queue-only sending", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "New template" }).click();
   await page
-    .getByLabel("Saved template", { exact: true })
-    .selectOption("welcome");
+    .locator(".template-list-item")
+    .filter({ hasText: "welcome" })
+    .click();
   await page.getByLabel("Subject", { exact: true }).fill("Edited {{name}}");
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   await expect(page.getByText("Edited Alex", { exact: true })).toBeVisible();
