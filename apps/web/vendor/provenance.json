@@ -1,8 +1,8 @@
 {
   "name": "@accord360/ui",
-  "version": "0.2.0",
-  "artifact": "accord360-ui-0.2.0.tgz",
-  "sha256": "f3d496cceeb53f9c0693d173a6ad4308b0e11c082e66f91f078a8fea9042e19a",
+  "version": "0.4.0",
+  "artifact": "accord360-ui-0.4.0.tgz",
+  "sha256": "27a928f3d6efd42461c1728b6cfe0e6a261739349ca199471be13a38bffcfce4",
   "sourceProject": "Accord360 UI",
-  "sourceArtifact": "accord360-ui-0.2.0.tgz"
+  "sourceArtifact": "accord360-ui-0.4.0.tgz"
 }

@@ -117,3 +117,7 @@ Root environment follow-up: both profiles now use only the repository-root `.env
 ## Default-off phone integrations
 
 Both profiles run the same internal email stack. Root `RELAY360_ENABLE_SMS` and `RELAY360_ENABLE_WHATSAPP` default false and are passed to API and console. The default SMTP-only simulation policy permits transactional text/HTML email; phone controls are hidden and direct phone submissions return 403. Default smoke checks exercise email plus default phone rejection. Existing explicit multi-channel fixture tests retain provider coverage with opt-in enabled. Migration 2 holds historical phone jobs and does not block email or delete data; see [delivery gates](DELIVERY.md#phone-channels-default-off).
+
+## Customer sign-in dashboard
+
+The public home page is `/`; dashboard pages under `/dashboard` require a customer session. To run the dedicated local Auth360 identity stack and enable it on `http://localhost:3000`, use `python3 scripts/start_local_saas.py --origin http://localhost:3000`. This preserves Relay360 data volumes and reloads only API/web after identity is ready. See [customer setup](SAAS.md) for private state, captured verification mail, role-based templates without sending keys, route behavior and verification. The default stack without identity configuration serves the home page only.

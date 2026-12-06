@@ -9,7 +9,7 @@ Relay360 primarily provides internal SMTP email for owned applications including
 | Location | Responsibility |
 | --- | --- |
 | `apps/api` | Thin executable and router re-export; integration tests retain the public entrypoint. |
-| `apps/web` | TanStack React message composition/lookup, caller-key memory session and restricted same-origin proxy. Shared controls/theme come from the actual `@accord360/ui` package, not copied Auth360 code. |
+| `apps/web` | Public home and authenticated /dashboard routes, TanStack React message composition/lookup, session-authorized workspace templates, explicit browser-local drafts, sending-only caller keys and restricted same-origin proxy. Shared controls/theme come from the actual `@accord360/ui` package, not copied Auth360 code. |
 | `packages/core` | Domain types, delivery rules, repository/provider ports and OpenAPI at `openapi/v1.yaml`. |
 | `packages/application` | Tenant-scoped submission/status use cases, policy and idempotency; independent of concrete adapters. |
 | `packages/runtime` | Conservative dispatch lifecycle and policy rechecks via core ports. |

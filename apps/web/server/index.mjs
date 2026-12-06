@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { guardFrontend } from "./routes.mjs";
 import { dashboardAuth } from "./auth.mjs";
 import { handleApi } from "./proxy.mjs";
 const root =
@@ -35,6 +36,7 @@ export const server = createServer(async (req, res) => {
     let path = decodeURIComponent(
       new URL(req.url ?? "/", "http://localhost").pathname,
     );
+    if (await guardFrontend(req, res, dashboardAuth)) return;
     const file = resolve(root, `.${path}`);
     if (
       file !== resolve(root) &&
@@ -56,7 +58,7 @@ export const server = createServer(async (req, res) => {
       data = await readFile(resolve(root, "index.html"));
       type = mime[".html"];
     }
-    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-cache" });
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": res.getHeader("Cache-Control") || "no-cache" });
     res.end(req.method === "HEAD" ? undefined : data);
   } catch {
     if (!res.headersSent) res.writeHead(500);

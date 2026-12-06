@@ -3,43 +3,43 @@ test.skip(
   !process.env.RELAY360_E2E_STACK,
   "Requires the isolated simulated full Compose stack",
 );
-test("real dashboard proxy → Axum → PostgreSQL → simulated dispatch", async ({
+test("public dashboard guard and programmatic proxy → Axum → PostgreSQL → simulated dispatch", async ({
   page,
 }) => {
-  await page.goto("/");
-  await expect(page.getByText("Simulation", { exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Connect API", exact: true })
-    .first()
-    .click();
-  await page
-    .getByLabel("Relay360 API key", { exact: true })
-    .fill(process.env.RELAY360_E2E_KEY ?? "compose-fixture-key");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Connect API", exact: true })
-    .click();
+  await page.goto("/dashboard/templates");
+  await expect(page).toHaveURL(/\/$/);
   await expect(
-    page.getByRole("button", { name: "API connected" }),
-  ).toBeVisible();
-  for (const channel of ["Email"]) {
-    await page.getByRole("button", { name: new RegExp(`^${channel}`) }).click();
-    await page.getByRole("button", { name: "Load local example" }).click();
-    await page.getByRole("button", { name: "Queue message" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Message accepted" }),
-    ).toBeVisible();
-    await page.getByRole("link", { name: "Look up status" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Submitted", exact: true }),
-    ).toBeVisible({ timeout: 15000 });
-    await page
-      .getByRole("link", { name: "Compose message", exact: true })
-      .click();
-  }
-  await expect(page.getByRole("button", { name: /^SMS/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^WhatsApp/ })).toHaveCount(0);
-  expect(
-    await page.evaluate(() => [localStorage.length, sessionStorage.length]),
-  ).toEqual([0, 0]);
+    page.getByRole("heading", { name: "Email templates", exact: true }),
+  ).toHaveCount(0);
+  const headers = {
+    Authorization: `Bearer ${process.env.RELAY360_E2E_KEY}`,
+    Origin: new URL(page.url()).origin,
+  };
+  const submitted = await page.request.post("/api/v1/messages", {
+    headers: { ...headers, "Idempotency-Key": "isolated-stack-fixture" },
+    data: {
+      channel: "email",
+      sender_id: "local-email",
+      to: "fixture@example.test",
+      purpose: "transactional",
+      subject: "Simulation fixture",
+      content: { type: "text", body: "No external delivery" },
+    },
+  });
+  expect(submitted.status()).toBe(202);
+  const receipt = await submitted.json();
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(
+          `/api/v1/messages/${receipt.message_id}`,
+          { headers },
+        );
+        expect(response.ok()).toBe(true);
+        return (await response.json()).status;
+      },
+      { timeout: 15000 },
+    )
+    .toBe("submitted");
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 });

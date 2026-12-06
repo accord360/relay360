@@ -341,6 +341,14 @@ export function createDashboardAuth(input = {}, dependencies = {}) {
     }
     try {
       if (url.pathname === "/auth/login" && req.method === "GET") {
+        if (req.headers.host !== new URL(config.origin).host) {
+          res.writeHead(302, {
+            Location: config.origin + "/auth/login",
+            "Cache-Control": "no-store",
+          });
+          res.end();
+          return true;
+        }
         if (transactions.size >= 500) throw Error("Login capacity reached");
         const state = random(),
           binding = random(),
@@ -426,7 +434,10 @@ export function createDashboardAuth(input = {}, dependencies = {}) {
           workspace: null,
         });
         setCookie(res, sessionName, handle, Math.min(tokens.expires_in, 3600));
-        res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
+        res.writeHead(302, {
+          Location: "/dashboard",
+          "Cache-Control": "no-store",
+        });
         res.end();
         return true;
       }

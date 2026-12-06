@@ -36,7 +36,7 @@ for configured in [False,True]:
             session=json.load(response)
             assert session=={'enabled':configured,'authenticated':False}
         with urllib.request.urlopen(origin+'/templates',timeout=2) as response:
-            assert response.status==200 and b'<div id="root">' in response.read()
+            assert response.status==200 and response.url==origin+'/' and b'<div id="root">' in response.read()
         # Missing either transitive module would have crashed before these requests.
         subprocess.run(['docker','exec',name,'node','--input-type=module','-e',"await import('./server/auth.mjs'); await import('./server/dns.mjs')"],check=True,capture_output=True)
         print(('Configured SaaS' if configured else 'Default')+' dashboard image starts and serves requests without source mounts.')

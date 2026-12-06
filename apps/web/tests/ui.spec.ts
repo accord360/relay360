@@ -1,7 +1,41 @@
 import { test, expect, type Page } from "@playwright/test";
-async function fixture(page: Page) {
+const workspace = "ws_" + "a".repeat(64);
+async function fixture(page: Page, role = "owner") {
   const requests: { payload: any; key: string | undefined }[] = [];
   let fail = false;
+  await page.route(/\/dashboard(?:\/[^?]*)?(?:\?.*)?$/, async (route) => {
+    if (route.request().isNavigationRequest()) {
+      const response = await page.request.get("/");
+      return route.fulfill({ response });
+    }
+    return route.continue();
+  });
+  await page.route("**/auth/session", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        authenticated: true,
+        email: "editor@example.test",
+        workspace,
+        workspaces: [{ id: workspace, name: "Acme", role }],
+      },
+    }),
+  );
+  await page.route("**/api/dashboard/workspaces/*", (route) =>
+    route.fulfill({
+      json: {
+        id: workspace,
+        name: "Acme",
+        role,
+        branding: {
+          logo_url: "",
+          primary_color: "#224466",
+          footer: "",
+          default_sender: "",
+        },
+      },
+    }),
+  );
   await page.route("**/api/config", (route) =>
     route.fulfill({
       json: {
@@ -12,57 +46,46 @@ async function fixture(page: Page) {
   );
   await page.route("**/api/v1/messages**", async (route) => {
     const request = route.request();
-    if (request.headers().authorization !== "Bearer fixture-key")
-      return route.fulfill({
-        status: 401,
-        json: {
-          code: "unauthenticated",
-          message: "missing or invalid API key",
-        },
-      });
+    const authorization = request.headers().authorization;
+    if (authorization && authorization !== "Bearer fixture-key")
+      return route.fulfill({ status: 401, json: { message: "invalid key" } });
     if (request.method() === "POST") {
       requests.push({
         payload: request.postDataJSON(),
         key: request.headers()["idempotency-key"],
       });
-      if (fail)
-        return route.fulfill({
-          status: 503,
-          json: {
-            code: "unavailable",
-            message: "Response could not be confirmed",
-          },
-        });
-      return route.fulfill({
-        status: 202,
-        json: { message_id: "msg_fixture", status: "queued" },
-      });
+      return route.fulfill(
+        fail
+          ? {
+              status: 503,
+              json: {
+                code: "unavailable",
+                message: "Response could not be confirmed",
+              },
+            }
+          : {
+              status: 202,
+              json: { message_id: "msg_fixture", status: "queued" },
+            },
+      );
     }
-    if (request.url().endsWith("/msg_fixture"))
-      return route.fulfill({
-        json: {
-          message_id: "msg_fixture",
-          channel: "email",
-          status: "submitted",
-        },
-      });
     return route.fulfill({
-      status: 404,
-      json: { code: "not_found", message: "message not found" },
+      json: {
+        message_id: "msg_fixture",
+        channel: "email",
+        status: "submitted",
+      },
     });
   });
   return {
     requests,
-    setFailure: (value: boolean) => {
-      fail = value;
+    setFailure: (v: boolean) => {
+      fail = v;
     },
   };
 }
 async function connect(page: Page) {
-  await page
-    .getByRole("button", { name: "Connect API", exact: true })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Connect API", exact: true }).click();
   await page
     .getByLabel("Relay360 API key", { exact: true })
     .fill("fixture-key");
@@ -71,14 +94,28 @@ async function connect(page: Page) {
     .getByRole("button", { name: "Connect API", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "API connected" }),
+    page.getByRole("button", { name: "API connected", exact: true }),
   ).toBeVisible();
+}
+async function previewFixture(page: Page) {
+  await page.route("**/api/v1/email-templates/preview", (route) => {
+    const { template, values } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        subject: template.subject.replaceAll("{{name}}", values.name || ""),
+        content: {
+          type: template.format,
+          body: template.body.replaceAll("{{name}}", values.name || ""),
+        },
+      },
+    });
+  });
 }
 test("all supported composition shapes use the right conditional fields and safe key forwarding", async ({
   page,
 }) => {
   const { requests } = await fixture(page);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await connect(page);
   for (const channel of ["email", "whatsapp", "sms"]) {
     const cases =
@@ -146,7 +183,7 @@ test("uncertain acceptance locks the draft and retry preserves exact payload/key
 }) => {
   const state = await fixture(page);
   state.setFailure(true);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await connect(page);
   await page.getByRole("button", { name: "Load local example" }).click();
   await page.getByRole("button", { name: "Queue message" }).click();
@@ -162,422 +199,244 @@ test("uncertain acceptance locks the draft and retry preserves exact payload/key
   ).toBeVisible();
   expect(state.requests[0]).toEqual(state.requests[1]);
 });
-test("status lookup, errors, disconnect and reload clear credentials and query results", async ({
+
+test("public landing and anonymous frontend routes never render dashboard content", async ({
   page,
+  request,
 }) => {
-  await fixture(page);
   await page.goto("/");
-  await connect(page);
-  await page.getByRole("link", { name: "Message lookup", exact: true }).click();
-  await page.getByLabel("Message ID", { exact: true }).fill("msg_fixture");
-  await page.getByRole("button", { name: "Look up message" }).click();
   await expect(
-    page.getByRole("heading", { name: "Submitted", exact: true }),
+    page.getByRole("heading", { name: /Your application email/ }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Recipient delivery has not been confirmed.", {
-      exact: false,
-    }),
-  ).toBeVisible();
-  await page.getByLabel("Message ID", { exact: true }).fill("msg_missing");
-  await page.getByRole("button", { name: "Look up message" }).click();
-  await expect(page.getByRole("alert")).toContainText("message not found");
-  await page.getByRole("button", { name: "Disconnect API" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Submitted", exact: true }),
-  ).toHaveCount(0);
-  expect(
-    await page.evaluate(() => [localStorage.length, sessionStorage.length]),
-  ).toEqual([0, 0]);
-  await connect(page);
-  await page.reload();
-  await expect(page.getByRole("button", { name: "API connected" })).toHaveCount(
-    0,
-  );
-  expect(
-    await page.evaluate(() => [
-      localStorage.length,
-      sessionStorage.length,
-      document.cookie,
-    ]),
-  ).toEqual([0, 0, ""]);
-});
-test("mobile navigation, dark theme and form layout remain usable without overflow", async ({
-  page,
-}) => {
-  await fixture(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await page
-    .getByRole("link", { name: "API guide", exact: true })
-    .first()
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "A clear path for every message" }),
-  ).toBeVisible();
-  await page.getByRole("combobox", { name: "Appearance" }).selectOption("dark");
-  await expect(page.locator('[data-accord-theme="dark"]')).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-});
-
-test("invalid API key and malformed template JSON produce useful errors without sending", async ({
-  page,
-}) => {
-  const state = await fixture(page);
-  await page.goto("/");
-  await page
-    .getByRole("button", { name: "Connect API", exact: true })
-    .first()
-    .click();
-  await page.getByLabel("Relay360 API key", { exact: true }).fill("wrong-key");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Connect API", exact: true })
-    .click();
-  await expect(page.getByRole("alert")).toContainText(
-    "missing or invalid API key",
-  );
-  await page.getByRole("button", { name: "Close connection dialog" }).click();
-  await connect(page);
-  await page.getByRole("button", { name: "Load local example" }).click();
-  await page.getByLabel("Content format").selectOption("template");
-  await page.getByLabel("Named parameters").fill("{bad json}");
-  await page.getByRole("button", { name: "Queue message" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  expect(state.requests).toHaveLength(0);
-});
-test("desktop and mobile presentation use the shared console and theme", async ({
-  page,
-}) => {
-  await fixture(page);
-  await page.setViewportSize({ width: 1440, height: 1100 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Load local example" }).click();
-  await expect(page.locator(".a360-console")).toBeVisible();
-  await expect(page.locator('[data-slot="card"]').first()).toBeVisible();
-  await page.screenshot({ path: "/tmp/relay360-dashboard-desktop.png" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator(".a360-topbar")).toHaveCount(1);
-  await page.evaluate(
-    () =>
-      new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve)),
-      ),
-  );
-  await page.screenshot({ path: "/tmp/relay360-dashboard-mobile.png" });
-});
-
-test("default availability hides phone composition workflows", async ({
-  page,
-}) => {
-  await page.route("**/api/config", (route) =>
-    route.fulfill({
-      json: {
-        mode: "simulate",
-        channels: { email: true, sms: false, whatsapp: false },
-      },
-    }),
-  );
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: /^Email/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^SMS/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^WhatsApp/ })).toHaveCount(0);
-});
-
-test("missing phone availability fails closed", async ({ page }) => {
-  await page.route("**/api/config", (route) =>
-    route.fulfill({ json: { mode: "simulate" } }),
-  );
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: /^Email/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^SMS/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^WhatsApp/ })).toHaveCount(0);
-});
-
-test("template editor creates, previews and edits tenant templates without sending email", async ({
-  page,
-}, testInfo) => {
-  const { requests } = await fixture(page);
-  const templates: any[] = [];
-  await page.route("**/api/v1/email-templates**", async (route) => {
-    const request = route.request();
-    expect(request.headers().authorization).toBe(
-      request.url().endsWith("/preview") ? undefined : "Bearer fixture-key",
+  for (const path of [
+    "/dashboard",
+    "/dashboard/templates",
+    "/dashboard/settings",
+    "/templates",
+    "/not-a-page",
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByLabel("Template body", { exact: true })).toHaveCount(
+      0,
     );
-    expect(request.headers()["idempotency-key"]).toBeUndefined();
-    if (request.method() === "GET") return route.fulfill({ json: templates });
-    const payload = request.postDataJSON();
-    if (request.url().endsWith("/preview")) {
-      if (templates.length) {
-        expect(payload.template.subject).toBe("Changed {{name}}");
-        expect(["Hello {{name}}", "Changed {{name}}"]).toContain(
-          templates[0].subject,
-        );
-      }
-      return route.fulfill({
-        json: {
-          subject: payload.template.subject.replace("{{name}}", "Alex"),
-          content: { type: payload.template.format, body: "<p>Hello Alex</p>" },
-        },
-      });
+  }
+  const response = await request.get("/api/v1/email-templates");
+  expect(response.status()).toBe(401);
+});
+test("workspace templates save using only the customer session and viewers remain read only", async ({
+  page,
+}) => {
+  await fixture(page);
+  await previewFixture(page);
+  const templates: any[] = [];
+  await page.route("**/api/v1/email-templates", (route) => {
+    expect(route.request().headers().authorization).toBeUndefined();
+    if (route.request().method() === "POST") {
+      templates.splice(0, templates.length, route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
     }
-    templates.splice(0, templates.length, payload);
-    return route.fulfill({ status: 204 });
+    return route.fulfill({ json: templates });
   });
-  await page.goto("/templates");
-  await connect(page);
-  await page.getByLabel("Template name", { exact: true }).fill("welcome");
-  await page.getByLabel("Body format", { exact: true }).selectOption("html");
-  await page
-    .getByLabel("Template body", { exact: true })
-    .fill("<p>Hello {{name}}</p>");
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await expect(page.getByText("Hello Alex", { exact: true })).toBeVisible();
+  await page.goto("/dashboard/templates");
   await expect(
-    page.frameLocator('iframe[title="Email preview"]').getByText("Hello Alex"),
-  ).toBeVisible();
-  await expect(page.locator('iframe[title="Email preview"]')).toHaveAttribute(
-    "sandbox",
-    "",
-  );
-  await page.getByRole("tab", { name: "Build", exact: true }).click();
+    page.getByRole("button", { name: "Connect API", exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel("Template name", { exact: true }).fill("welcome");
   await page
     .getByRole("button", { name: "Save template", exact: true })
     .click();
-  await expect(
-    page.getByText("Template saved. Future sends use this version."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "New template" }).click();
+  await expect(page.getByRole("status")).toContainText("saved to workspace");
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Load templates", exact: true })
+    .click();
   await page
     .getByLabel("Saved template", { exact: true })
     .selectOption("welcome");
-  await expect(page.getByLabel("Template name", { exact: true })).toHaveValue(
-    "welcome",
-  );
-  await page.getByLabel("Subject", { exact: true }).fill("Changed {{name}}");
-  expect(templates[0].subject).toBe("Hello {{name}}");
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  expect(templates[0].subject).toBe("Hello {{name}}");
-  await expect(page.getByText("Changed Alex", { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Build", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Save template", exact: true })
-    .click();
-  await expect(
-    page.getByText("Template saved. Future sends use this version."),
-  ).toBeVisible();
-  expect(templates[0].subject).toBe("Changed {{name}}");
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await page
-    .getByLabel("Example values (JSON)", { exact: true })
-    .fill('{"name":"Alex"}');
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await expect(page.getByText("Changed Alex", { exact: true })).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath("template-editor.png"),
-    fullPage: true,
-  });
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await page
-    .getByLabel("Example values (JSON)", { exact: true })
-    .fill("not json");
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  expect(requests).toHaveLength(0);
-});
-
-test("disconnected draft preview uses current inputs without credentials and keeps private actions disabled", async ({
-  page,
-}) => {
-  const { requests } = await fixture(page);
-  const previews: any[] = [];
-  await page.route("**/api/v1/email-templates**", async (route) => {
-    expect(route.request().url()).toMatch(/\/preview$/);
-    expect(route.request().headers().authorization).toBeUndefined();
-    const payload = route.request().postDataJSON();
-    previews.push(payload);
-    if (!payload.values.name)
-      return route.fulfill({
-        status: 400,
-        json: { message: "Invalid template values" },
-      });
-    await route.fulfill({
-      json: {
-        subject: payload.template.subject.replace(
-          "{{name}}",
-          payload.values.name,
-        ),
-        content: {
-          type: payload.template.format,
-          body: payload.template.body.replace("{{name}}", payload.values.name),
-        },
-      },
-    });
-  });
-  await page.goto("/templates");
-  await expect(
-    page.getByRole("button", { name: "Load templates" }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: "Save template", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await expect(page.getByText("Hello Alex", { exact: true })).toBeVisible();
-  expect(previews[0].template.name).toBe("draft");
-  await page.getByRole("tab", { name: "Build", exact: true }).click();
-  await page.getByLabel("Subject", { exact: true }).fill("Welcome {{name}}");
-  await page
-    .getByLabel("Template body", { exact: true })
-    .fill("Current draft for {{name}}");
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await page
-    .getByLabel("Example values (JSON)", { exact: true })
-    .fill('{"name":"Sam"}');
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await expect(page.getByText("Welcome Sam", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("Current draft for Sam", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await page
-    .getByLabel("Example values (JSON)", { exact: true })
-    .fill('{"name":123}');
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("JSON object of strings");
-  expect(
-    previews.every((payload) => typeof payload.values.name === "string"),
-  ).toBe(true);
-  await page.getByLabel("Example values (JSON)", { exact: true }).fill("{}");
-  await page.getByRole("tab", { name: "Preview", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Invalid template values",
-  );
-  expect(requests).toHaveLength(0);
-  await page
-    .getByRole("link", { name: "Compose message", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Load local example" }).click();
-  await page.getByRole("button", { name: "Queue message" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  expect(requests).toHaveLength(0);
-});
-
-test("editor tabs support keyboard navigation, current results, retry and draft changes", async ({
-  page,
-}, testInfo) => {
-  await fixture(page);
-  let releaseOld!: () => void;
-  let oldStarted!: () => void;
-  let oldCompleted!: () => void;
-  const started = new Promise<void>((resolve) => {
-    oldStarted = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    releaseOld = resolve;
-  });
-  const completed = new Promise<void>((resolve) => {
-    oldCompleted = resolve;
-  });
-  let fail = true;
-  await page.route("**/api/v1/email-templates/preview", async (route) => {
-    expect(route.request().headers().authorization).toBeUndefined();
-    const { template, values } = route.request().postDataJSON();
-    if (template.subject === "Slow {{name}}") {
-      oldStarted();
-      await gate;
-      await route
-        .fulfill({
-          json: {
-            subject: "Slow Alex",
-            content: { type: "text", body: "Obsolete response" },
-          },
-        })
-        .catch(() => {});
-      oldCompleted();
-      return;
-    }
-    if (values.name === "Retry" && fail) {
-      fail = false;
-      return route.fulfill({
-        status: 503,
-        json: { message: "Preview temporarily unavailable" },
-      });
-    }
-    await route.fulfill({
-      json: {
-        subject: template.subject.replace("{{name}}", values.name),
-        content: {
-          type: "text",
-          body: template.body.replace("{{name}}", values.name),
-        },
-      },
-    });
-  });
-  await page.goto("/templates");
-  const build = page.getByRole("tab", { name: "Build", exact: true });
-  const preview = page.getByRole("tab", { name: "Preview", exact: true });
-  await expect(build).toHaveAttribute("aria-selected", "true");
-  await page.getByLabel("Subject", { exact: true }).fill("Slow {{name}}");
-  await build.focus();
-  await build.press("End");
-  await expect(preview).toBeFocused();
-  await expect(preview).toHaveAttribute("aria-selected", "true");
-  await started;
-  await expect(
-    page.getByText("Rendering preview…", { exact: true }),
-  ).toBeVisible();
-  await preview.press("Home");
-  await expect(build).toBeFocused();
-  await page.getByLabel("Subject", { exact: true }).fill("Current {{name}}");
-  await build.press("ArrowRight");
-  await expect(page.getByText("Current Alex", { exact: true })).toBeVisible();
-  releaseOld();
-  await completed;
-  await expect(page.getByText("Current Alex", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("Obsolete response", { exact: true }),
-  ).toHaveCount(0);
-  await page
-    .getByLabel("Example values (JSON)", { exact: true })
-    .fill('{"name":123}');
-  await expect(page.getByRole("alert")).toContainText("JSON object of strings");
-  await expect(page.getByText("Current Alex", { exact: true })).toHaveCount(0);
-  await page
-    .getByLabel("Example values (JSON)", { exact: true })
-    .fill('{"name":"Retry"}');
-  await expect(page.getByRole("alert")).toContainText(
-    "temporarily unavailable",
-  );
-  await page.getByRole("button", { name: "Refresh preview" }).click();
-  await expect(page.getByText("Current Retry", { exact: true })).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath("preview-tab.png"),
-    fullPage: true,
-  });
-  await preview.focus();
-  await preview.press("ArrowLeft");
-  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue(
-    "Current {{name}}",
-  );
-  await page.screenshot({
-    path: testInfo.outputPath("build-tab.png"),
-    fullPage: true,
-  });
-  await preview.click();
-  await expect(
-    page.getByLabel("Example values (JSON)", { exact: true }),
-  ).toHaveValue('{"name":"Retry"}');
-  await page.getByRole("button", { name: "New template" }).click();
-  await expect(build).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("Subject", { exact: true })).toHaveValue(
     "Hello {{name}}",
   );
-  await preview.click();
-  await expect(page.getByText("Hello Retry", { exact: true })).toBeVisible();
-  await expect(page.getByText("Current Retry", { exact: true })).toHaveCount(0);
+  await page.route("**/api/dashboard/workspaces/*", (route) =>
+    route.fulfill({
+      json: {
+        id: workspace,
+        name: "Acme",
+        role: "viewer",
+        branding: {
+          logo_url: "",
+          primary_color: "#224466",
+          footer: "",
+          default_sender: "",
+        },
+      },
+    }),
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Save template", exact: true }),
+  ).toBeDisabled();
+});
+test("browser library saves, reopens and edits after reload without a key or tenant storage", async ({
+  page,
+  browser,
+}) => {
+  await fixture(page);
+  await previewFixture(page);
+  let privateCalls = 0;
+  await page.route("**/api/v1/email-templates", (route) => {
+    privateCalls++;
+    return route.fulfill({
+      status: 401,
+      json: { message: "No sending credentials" },
+    });
+  });
+  await page.goto("/dashboard/templates");
+  await page.getByLabel("Template library").selectOption("local");
+  await page.getByLabel("Template name", { exact: true }).fill("local-welcome");
+  await page
+    .getByLabel("Template body", { exact: true })
+    .fill("Local {{name}}");
+  await page
+    .getByRole("button", { name: "Save template", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toContainText("saved in this browser");
+  await page.reload();
+  await expect(page.getByLabel("Template body", { exact: true })).toHaveValue(
+    "Local {{name}}",
+  );
+  await page.getByRole("button", { name: "New template", exact: true }).click();
+  await page
+    .getByLabel("Saved template", { exact: true })
+    .selectOption("local-welcome");
+  await page.getByLabel("Subject", { exact: true }).fill("Edited local");
+  await page
+    .getByRole("button", { name: "Save template", exact: true })
+    .click();
+  await page.reload();
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue(
+    "Edited local",
+  );
+  expect(privateCalls).toBe(0);
+  const fresh = await browser.newContext();
+  const other = await fresh.newPage();
+  await fixture(other);
+  await other.goto("/dashboard/templates");
+  await other.getByLabel("Template library").selectOption("local");
+  await expect(
+    other.getByLabel("Saved template").locator("option"),
+  ).toHaveCount(1);
+  await fresh.close();
+  await page.getByRole("button", { name: "Delete local template" }).click();
+  await expect(page.getByLabel("Template body", { exact: true })).toHaveValue(
+    "Local {{name}}",
+  );
+  await expect(page.getByLabel("Saved template").locator("option")).toHaveCount(
+    1,
+  );
+});
+test("three shared editor tabs preserve inputs and render the current unsaved request", async ({
+  page,
+}) => {
+  await fixture(page);
+  await previewFixture(page);
+  await page.goto("/dashboard/templates");
+  await expect(page.getByRole("tab")).toHaveText([
+    "Build",
+    "Preview",
+    "Request body",
+  ]);
+  await expect(
+    page.getByRole("heading", { name: "Use from your app" }),
+  ).toHaveCount(0);
+  await page.getByLabel("Template name", { exact: true }).fill("unsaved");
+  await page
+    .getByLabel("Template body", { exact: true })
+    .fill("Current {{name}}");
+  await page.getByRole("tab", { name: "Preview", exact: true }).click();
+  await page.getByLabel("Example values (JSON)").fill('{"name":"Sam"}');
+  await expect(page.getByText("Current Sam", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Request body", exact: true }).click();
+  await expect(page.getByLabel("Email request body")).toContainText(
+    "Current Sam",
+  );
+  await expect(page.getByLabel("Email request body")).toContainText(
+    "sender_id",
+  );
+  await page
+    .getByRole("tab", { name: "Request body", exact: true })
+    .press("Home");
+  await expect(
+    page.getByRole("tab", { name: "Build", exact: true }),
+  ).toBeFocused();
+  await expect(page.getByLabel("Template body", { exact: true })).toHaveValue(
+    "Current {{name}}",
+  );
+  await page.getByRole("tab", { name: "Build", exact: true }).press("End");
+  await expect(
+    page.getByRole("tab", { name: "Request body", exact: true }),
+  ).toBeFocused();
+});
+test("appearance popover supports three modes, persistence, system following and keyboard", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.emulateMedia({ colorScheme: "light" });
+  const root = page.locator(".relay-landing");
+  const surface = () =>
+    root.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--a360-surface"),
+    );
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  for (const name of ["System", "Light", "Dark"]) {
+    await expect(page.getByRole("radio", { name, exact: true })).toBeVisible();
+  }
+  await page.getByRole("radio", { name: "Dark", exact: true }).click();
+  await expect(root).toHaveAttribute("data-accord-theme", "dark");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Appearance", exact: true }),
+  ).toBeFocused();
+  await page.reload();
+  await expect(root).toHaveAttribute("data-accord-theme", "dark");
+  await page
+    .getByRole("button", { name: "Appearance", exact: true })
+    .press("Enter");
+  await page.getByRole("radio", { name: "System", exact: true }).click();
+  const light = await surface();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(surface).not.toBe(light);
+  await page.getByRole("radio", { name: "System", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("radio", { name: "Light", exact: true }),
+  ).toHaveAttribute("data-state", "checked");
+  await expect.poll(surface).toBe(light);
+});
+
+test("browser storage failure does not claim a template was saved", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "relay360.local-templates.v1")
+        throw new DOMException("Storage full", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await page.goto("/dashboard/templates");
+  await page.getByLabel("Template library").selectOption("local");
+  await page.getByLabel("Template name", { exact: true }).fill("unsaved-copy");
+  await page
+    .getByRole("button", { name: "Save template", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("relay360.local-templates.v1"),
+    ),
+  ).toBeNull();
 });

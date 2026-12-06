@@ -61,12 +61,14 @@ export async function customerRequest<T>(
   return result;
 }
 const Context = createContext<{
+  ready: boolean;
   session: CustomerSession;
   detail: Details | null;
   refresh: () => Promise<void>;
   select: (id: string) => Promise<void>;
   error: string;
 }>({
+  ready: false,
   session: { enabled: false, authenticated: false },
   detail: null,
   refresh: async () => {},
@@ -75,6 +77,7 @@ const Context = createContext<{
 });
 export const useCustomer = () => useContext(Context);
 export function CustomerProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
   const [session, setSession] = useState<CustomerSession>({
     enabled: false,
     authenticated: false,
@@ -101,6 +104,8 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       setDetail(null);
       setSession({ enabled: true, authenticated: false });
       setError((e as Error).message);
+    } finally {
+      if (version === refreshVersion.current) setReady(true);
     }
   }
   async function select(id: string) {
@@ -109,9 +114,13 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     void refresh();
+    const timer = setInterval(() => void refresh(), 60000);
+    return () => clearInterval(timer);
   }, []);
   return (
-    <Context.Provider value={{ session, detail, refresh, select, error }}>
+    <Context.Provider
+      value={{ ready, session, detail, refresh, select, error }}
+    >
       {children}
     </Context.Provider>
   );
@@ -266,7 +275,7 @@ export function WorkspaceSettings() {
               );
               await select(result.workspace);
               setInvitation("");
-              window.history.replaceState(null, "", "/settings");
+              window.history.replaceState(null, "", "/dashboard/settings");
             });
           }}
         >

@@ -4,4 +4,10 @@ services:
     env_file: ${RELAY360_SAAS_API_ENV_FILE:-./infra/identity/.local/relay-api.env}
   web:
     env_file: ${RELAY360_SAAS_WEB_ENV_FILE:-./infra/identity/.local/relay.env}
-    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      RELAY360_OIDC_INTERNAL_ORIGIN: http://identity-mail:3002
+    networks: [default, identity]
+networks:
+  identity:
+    external: true
+    name: relay360-identity_default

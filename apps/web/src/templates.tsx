@@ -1,3 +1,10 @@
+import {
+  readLibrary,
+  saveLocal,
+  deleteLocal,
+  readDraft,
+  saveDraft,
+} from "./local-templates";
 import type { Branding } from "./customer";
 import { useEffect, useState } from "react";
 import {
@@ -35,39 +42,85 @@ const blank: EmailTemplate = {
 };
 const drafts = new Map<string, { draft: EmailTemplate; values: string }>();
 export function TemplateEditor({
-  apiKey,
+  workspaceId,
   signal,
   branding,
   draftScope = "local",
   canSave = true,
 }: {
-  apiKey: string;
+  workspaceId?: string;
   branding?: Branding;
   draftScope?: string;
   canSave?: boolean;
   signal: AbortSignal;
 }) {
+  const [library, setLibrary] = useState<"local" | "workspace">(() => {
+    try {
+      return workspaceId &&
+        localStorage.getItem("relay360.template-library.v1") !== "local"
+        ? "workspace"
+        : "local";
+    } catch {
+      return workspaceId ? "workspace" : "local";
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("relay360.template-library.v1", library);
+    } catch {}
+  }, [library]);
+  const local = library === "local";
+  const scope = local ? "local" : draftScope;
+  const [initial] = useState(() => {
+    if (drafts.has(scope)) return drafts.get(scope)!;
+    if (local) {
+      try {
+        return readDraft();
+      } catch {}
+    }
+    return null;
+  });
   const [draft, setDraft] = useState<EmailTemplate>(
-    () => drafts.get(draftScope)?.draft || blank,
+    () => initial?.draft || blank,
   );
   const [items, setItems] = useState<EmailTemplate[]>([]);
   const [values, setValues] = useState(
-    () => drafts.get(draftScope)?.values || '{"name":"Alex"}',
+    () => initial?.values || '{"name":"Alex"}',
   );
-  const [tab, setTab] = useState<"build" | "preview">("build");
+  const [tab, setTab] = useState<"build" | "preview" | "request">("build");
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    drafts.set(draftScope, { draft, values });
-  }, [draftScope, draft, values]);
+    drafts.set(scope, { draft, values });
+    if (local) {
+      try {
+        saveDraft(draft, values);
+      } catch {
+        setError(
+          "Browser storage is unavailable or full. Keep a copy of your draft; it has not been saved locally.",
+        );
+      }
+    }
+  }, [scope, draft, values, local]);
+  useEffect(() => {
+    if (local) {
+      try {
+        setItems(readLibrary());
+      } catch {
+        setError(
+          "The local template library is unavailable. Existing browser data has been preserved.",
+        );
+      }
+    } else setItems([]);
+  }, [local]);
   const previewKey = JSON.stringify([draft, values, refresh, branding]);
   const currentPreview = preview?.key === previewKey ? preview : null;
 
   useEffect(() => {
-    if (tab !== "preview" || signal.aborted) return;
+    if (tab === "build" || signal.aborted) return;
     const controller = new AbortController();
     const previewSignal = AbortSignal.any([signal, controller.signal]);
     let active = true;
@@ -122,9 +175,6 @@ export function TemplateEditor({
       cache: "no-store",
       signal,
       headers: {
-        ...(apiKey === "__dashboard__"
-          ? {}
-          : { Authorization: `Bearer ${apiKey}` }),
         ...(payload ? { "Content-Type": "application/json" } : {}),
       },
       body: payload ? JSON.stringify(payload) : undefined,
@@ -140,14 +190,31 @@ export function TemplateEditor({
     setNotice("");
     setBusy(true);
     try {
-      if (action === "save") await request(draft);
-      const result = await request();
+      if (!local && !workspaceId)
+        throw Error(
+          "Select a signed-in workspace to manage workspace templates.",
+        );
+      if (!local && action === "save" && !canSave)
+        throw Error(
+          "Your workspace role can read templates but cannot save them.",
+        );
+      const result = local
+        ? action === "save"
+          ? saveLocal(draft)
+          : readLibrary()
+        : action === "save"
+          ? (await request(draft), await request())
+          : await request();
       if (!signal.aborted) {
         setItems(result);
         setNotice(
           action === "save"
-            ? "Template saved. Future sends use this version."
-            : "Templates loaded.",
+            ? local
+              ? "Template saved in this browser. It stays here after reload; it is not published to a workspace."
+              : "Template saved to workspace. Future saved-template sends use this version."
+            : local
+              ? "Browser templates loaded."
+              : "Workspace templates loaded.",
         );
       }
     } catch (error) {
@@ -172,28 +239,50 @@ export function TemplateEditor({
   return (
     <div className="template-editor">
       <h1>Email templates</h1>
+      <p>Build, save and preview templates without a sending key.</p>
       <p>
-        Create reusable transactional email for your connected tenant. Preview
-        drafts without an API key. Previewing never sends mail.
+        {local
+          ? "Saved in this browser on this device. Local templates are not shared with a workspace or registered with the API. Clearing browser data removes them."
+          : "Saved privately in the selected workspace using your sign-in session. Your workspace role controls editing."}
       </p>
-      {!apiKey && (
-        <p role="status">Connect your API key to manage templates.</p>
+      {!local && !canSave && (
+        <p>
+          Your workspace role is read only. You can preview or save a separate
+          copy in this browser.
+        </p>
       )}
       <Card>
         <Tabs
           value={tab}
           onValueChange={(value) => {
-            setTab(value as "build" | "preview");
+            setTab(value as "build" | "preview" | "request");
             setPreview(null);
           }}
         >
           <TabsList aria-label="Template editor">
             <TabsTrigger value="build">Build</TabsTrigger>
             <TabsTrigger value="preview">Preview</TabsTrigger>
+            <TabsTrigger value="request">Request body</TabsTrigger>
           </TabsList>
           <div className="template-fields">
+            {workspaceId && (
+              <FormField label="Template library">
+                <Select
+                  disabled={busy}
+                  value={library}
+                  onChange={(event) => {
+                    setLibrary(event.target.value as "local" | "workspace");
+                    setNotice("");
+                    setError("");
+                  }}
+                >
+                  <option value="workspace">Selected workspace</option>
+                  <option value="local">This browser</option>
+                </Select>
+              </FormField>
+            )}
             <div>
-              <Button disabled={!apiKey || busy} onClick={() => run("load")}>
+              <Button disabled={busy} onClick={() => run("load")}>
                 Load templates
               </Button>{" "}
               <Button
@@ -269,11 +358,31 @@ export function TemplateEditor({
               </p>
               <div>
                 <Button
-                  disabled={!apiKey || !canSave || busy}
+                  disabled={(!local && !canSave) || busy}
                   onClick={() => run("save")}
                 >
                   Save template
                 </Button>
+                {local && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy || !items.some((t) => t.name === draft.name)}
+                    onClick={() => {
+                      try {
+                        setItems(deleteLocal(draft.name));
+                        setNotice(
+                          "Template removed from this browser library. Your open draft is preserved.",
+                        );
+                      } catch {
+                        setError(
+                          "The template could not be removed. Browser data was preserved.",
+                        );
+                      }
+                    }}
+                  >
+                    Delete local template
+                  </Button>
+                )}
               </div>
             </div>
           </TabsContent>
@@ -339,25 +448,43 @@ export function TemplateEditor({
               </div>
             </div>
           </TabsContent>
+          <TabsContent value="request" forceMount hidden={tab !== "request"}>
+            <div className="template-fields">
+              <p>
+                This request uses your current unsaved draft and example values
+                as inline email content
+                {local
+                  ? ". Browser-local templates do not exist in the API's saved-template library"
+                  : ". To reference a saved workspace template by name, save it to your workspace first"}
+                . Sending requires an authorized workspace session or a sending
+                key, an approved sender and a unique Idempotency-Key header.
+              </p>
+              {(!currentPreview || currentPreview.status === "loading") && (
+                <p role="status">Rendering request body…</p>
+              )}
+              {currentPreview?.status === "error" && (
+                <p role="alert">{currentPreview.error}</p>
+              )}
+              {currentPreview?.status === "ready" && currentPreview.result && (
+                <pre aria-label="Email request body">
+                  {JSON.stringify(
+                    {
+                      channel: "email",
+                      sender_id: "your-sender-id",
+                      to: "recipient@example.com",
+                      purpose: "transactional",
+                      subject: currentPreview.result.subject,
+                      content: currentPreview.result.content,
+                    },
+                    null,
+                    2,
+                  )}
+                </pre>
+              )}
+            </div>
+          </TabsContent>
         </Tabs>
       </Card>
-      <h2>Use from your app</h2>
-      <p>
-        Submit to POST /v1/messages with your sender and recipient,
-        transactional purpose, and this content. Omit subject; the saved
-        template supplies it.
-      </p>
-      <pre>
-        {JSON.stringify(
-          {
-            type: "saved_template",
-            name: draft.name || "account-confirmation",
-            values: { name: "Alex" },
-          },
-          null,
-          2,
-        )}
-      </pre>
     </div>
   );
 }

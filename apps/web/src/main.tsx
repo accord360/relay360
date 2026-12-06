@@ -13,6 +13,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  redirect,
   createLink,
   Link,
   Outlet,
@@ -61,7 +62,7 @@ import {
 } from "./api";
 import {
   ThemeRoot,
-  ThemeSwitcher,
+  ModeSwitcher,
   ConsoleShell,
   NavItem,
   NavGroup,
@@ -261,6 +262,10 @@ function Shell() {
   const [connectionOpen, setConnectionOpen] = useState(false);
   const customer = useCustomer();
   useEffect(() => {
+    if (customer.ready && !customer.session.authenticated)
+      window.location.replace("/");
+  }, [customer.ready, customer.session.authenticated]);
+  useEffect(() => {
     setKey(
       customer.session.authenticated && customer.session.workspace
         ? "__dashboard__"
@@ -308,24 +313,28 @@ function Shell() {
       </div>
       <NavGroup label="Messaging">
         <NavLink
-          to="/"
+          to="/dashboard"
           activeOptions={{ exact: true }}
           icon={<Send size={17} />}
         >
           Compose message
         </NavLink>
-        <NavLink to="/lookup" search={{ id: "" }} icon={<Search size={17} />}>
+        <NavLink
+          to="/dashboard/lookup"
+          search={{ id: "" }}
+          icon={<Search size={17} />}
+        >
           Message lookup
         </NavLink>
-        <NavLink to="/templates" icon={<Mail size={17} />}>
+        <NavLink to="/dashboard/templates" icon={<Mail size={17} />}>
           Email templates
         </NavLink>
       </NavGroup>
-      <NavLink to="/settings" icon={<ShieldCheck size={17} />}>
+      <NavLink to="/dashboard/settings" icon={<ShieldCheck size={17} />}>
         Workspace settings
       </NavLink>
       <NavGroup label="Resources">
-        <NavLink to="/guide" icon={<BookOpen size={17} />}>
+        <NavLink to="/dashboard/guide" icon={<BookOpen size={17} />}>
           API guide
         </NavLink>
       </NavGroup>
@@ -348,7 +357,7 @@ function Shell() {
           </p>
         </div>
       </div>
-      {!customer.session.authenticated && (
+      {!customer.session.authenticated && !!key && (
         <Button
           variant="ghost"
           className="relay-connection"
@@ -380,7 +389,7 @@ function Shell() {
               ? "Live dispatch"
               : "Mode not declared"}
       </StatusBadge>
-      <ThemeSwitcher label="Appearance" />
+      <ModeSwitcher label="Appearance" />
       {customer.session.authenticated ? (
         <Button
           variant="ghost"
@@ -397,19 +406,10 @@ function Shell() {
       ) : customer.session.enabled ? (
         <a href="/auth/login">Sign in</a>
       ) : null}
-      {customer.session.authenticated ? (
-        <Link to="/settings">
+      {customer.session.authenticated && (
+        <Link to="/dashboard/settings">
           {customer.detail?.name || "Choose workspace"}
         </Link>
-      ) : (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setConnectionOpen(true)}
-        >
-          {key ? <CheckCircle2 size={15} /> : <KeyRound size={15} />}
-          <span>{key ? "API connected" : "Connect API"}</span>
-        </Button>
       )}
     </>
   );
@@ -433,7 +433,7 @@ function Shell() {
       >
         <ConsoleShell
           brand={
-            <Link to="/" className="relay-brand">
+            <Link to="/dashboard" className="relay-brand">
               <span>
                 <Send size={22} />
               </span>
@@ -453,7 +453,9 @@ function Shell() {
         >
           <div className="relay-content" key={epoch}>
             {customer.error && <p role="alert">{customer.error}</p>}
-            {customer.session.authenticated && !customer.session.workspace ? (
+            {!customer.session.authenticated ? (
+              <p role="status">Checking your workspace session…</p>
+            ) : !customer.session.workspace ? (
               <WorkspaceSettings />
             ) : (
               <Outlet />
@@ -704,7 +706,10 @@ function Compose() {
         title="Compose a message"
         description="One recipient, one channel. Your API handles the rest."
       >
-        <Link className="a360-button a360-button--secondary" to="/guide">
+        <Link
+          className="a360-button a360-button--secondary"
+          to="/dashboard/guide"
+        >
           <BookOpen size={15} />
           API guide
           <ArrowUpRight size={14} />
@@ -1036,6 +1041,17 @@ function Compose() {
                   ? "Connected to your API"
                   : "Connect your API to send"}
               </span>
+              {
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={session.openConnection}
+                >
+                  {session.key && session.key !== "__dashboard__"
+                    ? "API connected"
+                    : "Connect API"}
+                </Button>
+              }
               {locked && (
                 <Button
                   type="button"
@@ -1130,7 +1146,7 @@ function Compose() {
                 <CopyButton text={mutation.data.message_id} label="Copy ID" />
                 <Link
                   className="a360-button a360-button--primary"
-                  to="/lookup"
+                  to="/dashboard/lookup"
                   search={{ id: mutation.data.message_id }}
                 >
                   Look up status
@@ -1150,7 +1166,7 @@ function Compose() {
               acceptance in your local stack.
             </p>
             <p>Neither confirms delivery to the recipient.</p>
-            <Link to="/guide">
+            <Link to="/dashboard/guide">
               Understand delivery statuses
               <ArrowUpRight size={14} />
             </Link>
@@ -1171,9 +1187,11 @@ function Lookup() {
   const [polls, setPolls] = useState(0);
   const result = useQuery({
     queryKey: ["message", session.epoch, id],
-    enabled: !!id && !!session.key,
+    enabled: !!id,
     queryFn: ({ signal }) =>
-      api<MessageStatus>(session.key, `/${encodeURIComponent(id)}`, { signal }),
+      api<MessageStatus>("__dashboard__", `/${encodeURIComponent(id)}`, {
+        signal,
+      }),
     refetchInterval: (query) =>
       polls < 10 &&
       ["queued", "delivery_unknown"].includes(query.state.data?.status ?? "")
@@ -1185,10 +1203,6 @@ function Lookup() {
   }, [result.dataUpdatedAt]);
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!session.key) {
-      session.openConnection();
-      return;
-    }
     const value = input.trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) {
       setValidation(new Error("Enter a valid Relay360 message ID."));
@@ -1293,7 +1307,7 @@ function Lookup() {
                 <br />
                 Only messages owned by your API key’s tenant are visible.
               </p>
-              <Link to="/" className="relay-text-link">
+              <Link to="/dashboard" className="relay-text-link">
                 Compose your first message
                 <ArrowRight size={14} />
               </Link>
@@ -1421,22 +1435,113 @@ function Guide() {
     </>
   );
 }
+function Landing() {
+  const customer = useCustomer();
+  return (
+    <ThemeRoot
+      defaultTheme="system"
+      storageKey="relay360-theme"
+      className="relay-landing"
+    >
+      <header>
+        <strong>Relay360</strong>
+        <ModeSwitcher />
+        {customer.session.authenticated ? (
+          <Link to="/dashboard">Open dashboard</Link>
+        ) : (
+          <a href="/auth/login">Sign in</a>
+        )}
+      </header>
+      <main>
+        <span className="eyebrow">TRANSACTIONAL EMAIL FOR YOUR TEAM</span>
+        <h1>
+          Your application email.
+          <br />
+          One shared workspace.
+        </h1>
+        <p>
+          Build reusable email templates, preview every detail, and send with
+          confidence from your verified domain.
+        </p>
+        <a
+          className="landing-cta"
+          href={customer.session.authenticated ? "/dashboard" : "/auth/login"}
+        >
+          {customer.session.authenticated
+            ? "Open your dashboard"
+            : "Get started"}
+        </a>
+        <div className="landing-features">
+          <Card>
+            <h2>Design together</h2>
+            <p>
+              Build, preview and save templates with your team. Workspace access
+              keeps your work private.
+            </p>
+          </Card>
+          <Card>
+            <h2>Your brand and domain</h2>
+            <p>
+              Reuse your logo, colors and footer with verified sending
+              identities.
+            </p>
+          </Card>
+          <Card>
+            <h2>Connect your applications</h2>
+            <p>
+              Use tenant-scoped keys for programmatic sends. Your dashboard
+              sign-in handles editing.
+            </p>
+          </Card>
+        </div>
+      </main>
+      <footer>Relay360 · Transactional messaging</footer>
+    </ThemeRoot>
+  );
+}
+function UnknownRoute() {
+  const customer = useCustomer();
+  useEffect(() => {
+    if (customer.ready)
+      window.location.replace(
+        customer.session.authenticated ? "/dashboard" : "/",
+      );
+  }, [customer.ready, customer.session.authenticated]);
+  return null;
+}
 const rootRoute = createRootRoute({
+  component: Outlet,
+  notFoundComponent: UnknownRoute,
+});
+const landingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: Landing,
+});
+const dashboardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/dashboard",
   component: Shell,
-  notFoundComponent: () => (
-    <div className="empty-state">
-      <h1>Page not found</h1>
-      <Link to="/">Return to messages</Link>
-    </div>
-  ),
+  beforeLoad: async () => {
+    try {
+      const response = await fetch("/auth/session", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const session = await response.json();
+      if (!response.ok || !session.authenticated) throw Error();
+    } catch {
+      throw redirect({ to: "/" });
+    }
+  },
 });
 const composeRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => dashboardRoute,
   path: "/",
   component: Compose,
 });
 const lookupRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => dashboardRoute,
   path: "/lookup",
   validateSearch: (search: Record<string, unknown>) => ({
     id: typeof search.id === "string" ? search.id : "",
@@ -1444,12 +1549,12 @@ const lookupRoute = createRoute({
   component: Lookup,
 });
 const guideRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => dashboardRoute,
   path: "/guide",
   component: Guide,
 });
 const templatesRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => dashboardRoute,
   path: "/templates",
   component: Templates,
 });
@@ -1458,27 +1563,32 @@ function Templates() {
   const customer = useCustomer();
   return (
     <TemplateEditor
-      key={session.epoch}
+      key={`${customer.session.workspace || "local"}:${session.epoch}`}
       branding={customer.detail?.branding}
       draftScope={customer.session.workspace || "local"}
       canSave={customer.detail?.role !== "viewer"}
-      apiKey={session.key}
+      workspaceId={
+        customer.session.authenticated ? customer.session.workspace : undefined
+      }
       signal={session.signal}
     />
   );
 }
 const settingsRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => dashboardRoute,
   path: "/settings",
   component: WorkspaceSettings,
 });
 const router = createRouter({
   routeTree: rootRoute.addChildren([
-    settingsRoute,
-    composeRoute,
-    lookupRoute,
-    guideRoute,
-    templatesRoute,
+    landingRoute,
+    dashboardRoute.addChildren([
+      settingsRoute,
+      composeRoute,
+      lookupRoute,
+      guideRoute,
+      templatesRoute,
+    ]),
   ]),
   defaultPreload: "intent",
   scrollRestoration: false,
