@@ -1,0 +1,10 @@
+## Context
+Auth360 CI uses Rust fmt/clippy/database tests, web contracts/browser tests and container builds. Its CD is manual, publishes native linux/amd64 images with source SHA tags and exports digest artifacts for Infra review. Relay360 uses the Rust workspace, npm web build/server/browser scripts, standalone sending verifier and web image runtime verifier. Infra already expects ghcr.io/accord360/relay360-sending-api.
+
+## Decisions
+Add a reusable CI workflow, also triggered by pull requests, main pushes and merge groups. Database tests run against a disposable PostgreSQL service with all ignored cases enabled; no provider credentials. Container checks build normal API, explicit sending target and web; sender capture/restart and web packaging smoke tests are isolated.
+
+Manual CD requires canonical accord360/relay360 refs/heads/main, checks out the exact dispatch SHA, reuses CI, then publishes with job-local packages:write and a ghcr-release environment. Only sending_api is selected by default; include_dashboard adds native API and web. Each image uses linux/amd64, sha-<full source SHA>, OCI source/revision labels, SBOM and provenance. Source tags are mutable; Infra must use returned registry manifest digests. A bounded inventory/combiner rejects unknown, duplicate, incomplete and placeholder pins. release.json maps component names to digest references; source.json records commit/repository/platform/tag. No Infra credential, proposal PR or live activation step exists.
+
+## Operational requirements and risks
+The repository administrator must enforce main review/status checks, protect workflow changes and configure the ghcr-release environment to allow only main with required reviewers. Workflow files alone cannot prove those settings are enabled. GHCR package permissions and visibility require review. Hosted execution/publication cannot be verified without separately authorized push/run. Postgres and TLS proxy mirrors belong to Infra. Builds use current pinned toolchain and Node major matching Docker; action refs are verified commit pins. Existing uncommitted application/environment edits remain intact.

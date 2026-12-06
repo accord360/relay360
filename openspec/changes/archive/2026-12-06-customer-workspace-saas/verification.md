@@ -41,3 +41,6 @@ A user-triggered local rebuild exposed a packaging defect: the web runtime image
 `scripts/verify_web_image.py` built the image and passed default and configured-SaaS startup checks in separate temporary containers without source mounts. Both served health, session and template-page requests, and both imported the authentication and DNS modules. The packaged authentication/DNS unit suite also passed on the image's Node 24 runtime.
 
 After explicit user authorization to recover the failed service, only the existing `relay360-web-1` container was rebuilt/recreated. It is healthy, serves `/templates`, and returns a correct key-free unsaved draft preview through the actual API. API, database and SMTP container IDs were checked before and after and remained unchanged; all are healthy. No volumes were removed or changed. Sign-in remains disabled on this existing stack until the dedicated identity settings are supplied. The independent identity Docker stack itself was not deployed.
+
+## Archive reconciliation
+Older preview/proxy/tab/identity-delivery wording was reconciled with the implemented, verified workspace-session and independent-sender behavior before canonical sync. Existing scenario coverage is retained; no runtime behavior changed during reconciliation.

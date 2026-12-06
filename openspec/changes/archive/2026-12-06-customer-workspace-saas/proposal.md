@@ -18,7 +18,8 @@ Relay360 needs customer sign-in and shared workspace administration instead of r
 - `workspace-email-identity`: Branding, domain control verification and verified live sending identities.
 
 ### Modified Capabilities
-None. Existing API-key messaging and public draft preview remain compatible.
+- `email-draft-preview`: Retain public API preview while requiring dashboard sessions and allowing role-authorized workspace operations.
+- `messaging-console`: Allow the supported template proxy routes and workspace-session authority alongside existing API-key messaging.
 
 ## Impact
 Rust incoming/outgoing adapters, PostgreSQL migrations, dashboard server and React routes, OpenAPI, Compose and operator documentation. Auth360 is a read-only reference and independent runtime dependency. No deployment or live sends are performed.

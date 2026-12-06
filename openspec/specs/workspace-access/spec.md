@@ -1,7 +1,10 @@
+# workspace-access Specification
+
 ## Purpose
+
 Let verified customers share isolated Relay360 workspaces without using programmatic sending credentials for dashboard sign-in.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Verified external sign-in
 Relay360 SHALL use a dedicated Auth360 Customer Identity directory and hosted code flow with PKCE, state and nonce. It MUST bind local users to issuer and subject, require verified email, and keep tokens out of browser storage.
@@ -41,8 +44,8 @@ Relay360 SHALL preserve tenant-scoped sending keys, support workspace key creati
 - **THEN** the preview reflects unsaved inputs without a sending key
 
 ### Requirement: Independent identity operations
-Auth360 verification, signup and recovery SHALL use its own SMTP transport independently of Relay360.
+Auth360 verification, signup and recovery SHALL use an explicitly configured mail transport independent of Relay360 dashboard/OIDC authentication. Direct SMTP SHALL remain supported; optional Relay360 transport SHALL use the independent service-key sending API.
 
 #### Scenario: Relay360 unavailable
-- **WHEN** Relay360 is unavailable
-- **THEN** Auth360 retains an independent challenge delivery path
+- **WHEN** Relay360 dashboard or hosted sign-in is unavailable
+- **THEN** configured direct SMTP or the independent service-key sender can still deliver challenges

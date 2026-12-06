@@ -1,0 +1,19 @@
+# Verification — Compose saved workspace templates
+
+## Implementation boundary
+No Rust, public API or backend policy changes were needed. The existing application resolves saved templates under the authenticated workspace, renders the saved subject/body, applies branding and snapshots text/HTML before SMTP dispatch. The provider alias path is distinct and remains available for compatible operator policies. Browser code discovers value names only; it does not render production template content. Saved-template sends always use the active workspace session, even if a separate bearer key is connected.
+
+## Web and regression checks
+Normal TypeScript/Vite build passed; the existing size advisory remains (about 551 kB before gzip). All 12 Node auth/proxy/DNS/route checks passed. All 16 isolated browser checks passed, including saved-template values/server preview, raw-draft preservation, session authority despite a connected key, empty/loading/error states, invalid URLs, viewer denial, exact uncertain retries, workspace/library isolation, responsive layout and shared appearance. Existing `cargo test --workspace --locked` passed with database-only cases explicitly ignored; core interpolation safety and template acceptance snapshot/replay regressions ran. `cargo build --workspace --locked` passed. No Rust source changed.
+
+## Real hosted session through restricted local Postfix
+`python3 scripts/verify_saved_template_smtp.py --auth360-binary /Users/akshaypc/Developer/auth360/target/debug/customer-identity-api` passed twice after fixing test locators. Each run created new disposable PostgreSQL and restricted Postfix containers, separate native Auth360/API/web processes, a fresh directory/client, and a fresh browser account/workspace. Signup verification used isolated capture SMTP. The browser saved `account-confirmation` in the workspace, demonstrated 403 before sender provisioning, then used deliberate policy import and synthetic reserved-domain evidence only in the disposable database.
+
+Compose selected the saved HTML template, accepted name/link values, showed the actual server-rendered saved subject and sandboxed HTML, and submitted the existing saved_template payload without an Authorization bearer header. HTTP 202 committed a durable queued receipt, status became submitted, and exactly one matching local Postfix mailbox message contained the original rendered subject, name/link and workspace footer. Editing the source template after acceptance and repeating the original key/payload returned the same receipt; the mailbox retained one original message. This proves local fixture mailbox delivery, not public deliverability or real-domain verification.
+
+The verifier removed only its own containers/anonymous volumes, image tag and native processes. Existing container IDs were preserved. No user's workspace, template/draft, policy, credential, database or environment file was modified.
+
+## Preview and operational limits
+A separate fixture-only preview is available on port 3172 (`RELAY360_PREVIEW_PORT=3172 node scripts/preview_web.mjs`). Desktop and 390px saved-template selection/value/render layouts were checked with no message submitted; its template data is sample data and message submission remains disabled. The actual port-3000 services were not rebuilt/reloaded. To use the feature there, the user must later apply the web build. Workspace drafts must first be saved into the workspace library. The bundled Local SMTP policy is operator tenant local; customer workspace senders still require explicit operator policy and matching current domain evidence. No fallback to another tenant/key or public sender is introduced.
+
+Strict OpenSpec and whitespace checks passed. Changes remain uncommitted and unarchived for review. No real email, push or deployment occurred.

@@ -59,3 +59,52 @@ The local Compose setup SHALL run a dedicated Auth360 API/UI/database and indepe
 #### Scenario: Local hosted sign-in
 - **WHEN** a local customer completes hosted signup and captured email verification
 - **THEN** Relay360 opens the authenticated dashboard and workspace templates can be saved without a sending key
+
+### Requirement: Discoverable scoped template library
+The editor SHALL automatically load the selected library, show its storage scope, support searching/opening saved templates and expose creation/save actions without requiring an initial load action. Loading and read failures MUST be explicit without replacing draft contents.
+
+#### Scenario: Workspace library opens
+- **WHEN** an authenticated member opens workspace templates
+- **THEN** existing templates load through the current session and can be opened without a manual load
+
+#### Scenario: Library read fails
+- **WHEN** a library read fails
+- **THEN** the editor shows a retry action and preserves the current draft
+
+#### Scenario: Change storage scope
+- **WHEN** an author switches browser and workspace libraries
+- **THEN** each available draft is restored and the selected storage scope remains explicit
+
+### Requirement: Workspace and sending context
+The console SHALL expose active workspace selection and role. Sending guidance MUST reflect saved sender/domain state without claiming transport readiness or recipient delivery. Core workflows MUST support narrow layouts and both appearance modes.
+
+#### Scenario: Sender domain is missing
+- **WHEN** the workspace has no default sender or matching verified domain
+- **THEN** the console identifies the missing step and links to workspace setup
+
+#### Scenario: Domain ownership is verified
+- **WHEN** the default sender domain has verified ownership
+- **THEN** guidance still identifies operator-approved transport and sender as requirements for live sending
+
+### Requirement: Compose saved workspace templates
+Compose SHALL list saved templates from the active workspace session, accept named values and render preview using the existing server renderer. Sending SHALL use saved_template name/values through the current workspace session, with the saved subject authoritative. Browser-only drafts MUST be distinguished from saved workspace templates.
+
+#### Scenario: Select and send a saved template
+- **WHEN** an authorized author selects a workspace template and supplies valid values
+- **THEN** Compose shows its rendered subject/content and queues it under existing sender policy without requiring a separate API key
+
+#### Scenario: Unavailable or empty library
+- **WHEN** the workspace library is loading, unavailable or empty
+- **THEN** Compose shows its state with refresh or template-save guidance and does not submit an invalid selection
+
+#### Scenario: Invalid rendering or viewer role
+- **WHEN** values cannot render or the workspace role is read only
+- **THEN** Compose prevents queueing while preserving entered content
+
+#### Scenario: Local SMTP saved-template delivery
+- **WHEN** a saved transactional template is accepted under an explicitly provisioned local workspace SMTP policy
+- **THEN** the server snapshots rendered subject and text/HTML for SMTP and exact retries replay the original acceptance without another mailbox delivery
+
+#### Scenario: Workspace sender is unprovisioned
+- **WHEN** a Local SMTP workspace has no matching approved sender/domain evidence
+- **THEN** existing authorization denies sending and Compose explains the required operator setup without changing tenant or falling back to another sender
