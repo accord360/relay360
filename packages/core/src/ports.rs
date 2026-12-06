@@ -5,7 +5,8 @@ use std::{error::Error, future::Future, pin::Pin};
 use crate::{
     delivery::{DeliveryAttempt, SubmissionOutcome},
     message::{
-        Channel, IdempotencyKey, Message, MessageKey, SendAccepted, TenantId, ValidatedSubmission,
+        Channel, IdempotencyKey, Message, MessageKey, SendAccepted, SendRequest, TenantId,
+        ValidatedSubmission,
     },
 };
 
@@ -37,7 +38,8 @@ pub trait MessageStore: Send + Sync {
 
     /// Stores a new queued message, the original acceptance response, and a dispatch job atomically.
     /// Implementations must scope the key to the message's tenant and the send operation.
-    /// A replay compares validated payloads and returns the original acceptance response.
+    /// A replay compares original_request() payloads and returns the original acceptance response.
+    /// Store request() as the immutable delivery snapshot in the same atomic operation.
     /// Repeat the idempotency check inside this atomic operation even after a prior check.
     fn accept<'a>(
         &'a self,
@@ -60,6 +62,15 @@ pub enum PromotionalPermission {
 }
 
 pub trait SendPolicyStore: Send + Sync {
+    /// Additional configured channel requirements, checked at acceptance and dispatch.
+    fn submission_is_allowed<'a>(
+        &'a self,
+        _tenant: &'a TenantId,
+        _request: &'a SendRequest,
+    ) -> PortFuture<'a, Result<bool, StorageError>> {
+        Box::pin(async { Ok(true) })
+    }
+
     /// Returns true when this tenant has an enabled, verified sender for the requested channel.
     fn sender_is_enabled<'a>(
         &'a self,
@@ -85,4 +96,55 @@ pub trait ChannelGateway: Send + Sync {
         attempt: &'a DeliveryAttempt,
         submission: &'a ValidatedSubmission,
     ) -> PortFuture<'a, SubmissionOutcome>;
+}
+
+/// An atomically claimed job. Claiming records uncertainty before network I/O.
+#[derive(Debug, Clone)]
+pub struct DispatchJob {
+    pub attempt: DeliveryAttempt,
+    pub submission: ValidatedSubmission,
+}
+
+pub trait DispatchStore: Send + Sync {
+    fn claim(&self) -> PortFuture<'_, Result<Option<DispatchJob>, StorageError>>;
+    fn finish<'a>(
+        &'a self,
+        job: &'a DispatchJob,
+        status: crate::delivery::DeliveryStatus,
+        provider_message_id: Option<&'a str>,
+    ) -> PortFuture<'a, Result<(), StorageError>>;
+}
+
+/// Persistent bootstrap/settings repository. Values contain configuration, not provider secrets.
+pub trait SettingsStore: Send + Sync {
+    fn setting<'a>(&'a self, key: &'a str) -> PortFuture<'a, Result<Option<String>, StorageError>>;
+    /// Atomically seeds a missing record and returns the stored value, including on a race.
+    fn seed_setting<'a>(
+        &'a self,
+        key: &'a str,
+        value: &'a str,
+    ) -> PortFuture<'a, Result<String, StorageError>>;
+    fn replace_setting<'a>(
+        &'a self,
+        key: &'a str,
+        value: &'a str,
+    ) -> PortFuture<'a, Result<(), StorageError>>;
+}
+
+/// Tenant-owned reusable email templates.
+pub trait TemplateStore: Send + Sync {
+    fn list_templates<'a>(
+        &'a self,
+        tenant: &'a TenantId,
+    ) -> PortFuture<'a, Result<Vec<crate::templates::EmailTemplate>, StorageError>>;
+    fn get_template<'a>(
+        &'a self,
+        tenant: &'a TenantId,
+        name: &'a str,
+    ) -> PortFuture<'a, Result<Option<crate::templates::EmailTemplate>, StorageError>>;
+    fn save_template<'a>(
+        &'a self,
+        tenant: &'a TenantId,
+        template: &'a crate::templates::EmailTemplate,
+    ) -> PortFuture<'a, Result<(), StorageError>>;
 }

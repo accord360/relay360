@@ -3,37 +3,75 @@
   "info": {
     "title": "Relay360 Messaging API",
     "version": "0.1.0",
-    "description": "Draft contract for submitting messages and tracking their delivery."
+    "description": "Relay360 internal messaging for owned applications. SMTP email is the normal path. SMS and WhatsApp are retained but disabled by default; each requires explicit operator enablement in addition to sender policy and credentials."
   },
-  "security": [{ "ApiKey": [] }],
+  "security": [
+    {
+      "ApiKey": []
+    }
+  ],
   "paths": {
     "/v1/messages": {
       "post": {
         "operationId": "sendMessage",
         "summary": "Queue a message for delivery",
-        "description": "A repeated key with the same normalized request returns the original acceptance response. Keys are scoped to the authenticated tenant and this operation.",
-        "parameters": [{
-          "name": "Idempotency-Key",
-          "in": "header",
-          "required": true,
-          "schema": { "type": "string", "pattern": "^[!-~]{1,128}$" }
-        }],
+        "description": "A repeated key with the same normalized request returns the original acceptance response. Keys are scoped to the authenticated tenant and this operation. Idempotency receipts are retained for the lifetime of the configured store (indefinitely in PostgreSQL until operator deletion; until process exit in memory mode). A queued receipt is not evidence of provider acceptance or recipient delivery.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SendRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequest"
+              }
+            }
+          }
         },
         "responses": {
           "202": {
-            "description": "Durably accepted for delivery",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SendAccepted" } } }
+            "description": "Accepted into the configured queue; delivery is asynchronous",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendAccepted"
+                }
+              }
+            }
           },
-          "400": { "$ref": "#/components/responses/InvalidRequest" },
-          "401": { "$ref": "#/components/responses/Unauthenticated" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "409": { "$ref": "#/components/responses/IdempotencyConflict" },
-          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
-          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
-          "503": { "$ref": "#/components/responses/Unavailable" }
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
@@ -41,73 +79,279 @@
       "get": {
         "operationId": "getMessage",
         "summary": "Read delivery status",
-        "parameters": [{
-          "name": "messageId",
-          "in": "path",
-          "required": true,
-          "schema": { "$ref": "#/components/schemas/Reference" }
-        }],
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Current delivery status",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageStatus" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStatus"
+                }
+              }
+            }
           },
-          "400": { "$ref": "#/components/responses/InvalidRequest" },
-          "401": { "$ref": "#/components/responses/Unauthenticated" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "503": { "$ref": "#/components/responses/Unavailable" }
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
         }
+      }
+    },
+    "/v1/email-templates": {
+      "get": {
+        "operationId": "listEmailTemplates",
+        "summary": "List authenticated tenant templates",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmailTemplate"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveEmailTemplate",
+        "summary": "Create or replace authenticated tenant template (last writer wins)",
+        "responses": {
+          "204": {
+            "description": "Template saved; future sends use this version"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTemplate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/email-templates/preview": {
+      "post": {
+        "operationId": "previewEmailTemplate",
+        "summary": "Render a supplied draft without authentication or sending mail",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedEmail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplatePreview"
+              }
+            }
+          }
+        },
+        "security": []
       }
     }
   },
   "components": {
     "securitySchemes": {
-      "ApiKey": { "type": "http", "scheme": "bearer", "description": "Relay360 API key" }
+      "ApiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Relay360 API key"
+      }
     },
     "responses": {
       "InvalidRequest": {
         "description": "Invalid request body, path parameter, or header",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       },
       "Unauthenticated": {
         "description": "Missing or invalid API key",
-        "headers": { "WWW-Authenticate": { "schema": { "type": "string", "const": "Bearer" } } },
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       },
       "Forbidden": {
-        "description": "Sender or send policy disallows the requested send",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "description": "Sender policy or operator channel availability disallows the send. SMS and WhatsApp default off and return 403 without queueing.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       },
       "IdempotencyConflict": {
         "description": "The idempotency key was used for a different request",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       },
       "NotFound": {
         "description": "Message not found in the authenticated tenant",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       },
       "PayloadTooLarge": {
         "description": "Request body exceeds 2 MiB",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       },
       "UnsupportedMediaType": {
         "description": "Request Content-Type does not identify a JSON body",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       },
       "Unavailable": {
         "description": "The service is temporarily unable to complete the request",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       }
     },
     "schemas": {
-      "Reference": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
-      "PhoneNumber": { "type": "string", "pattern": "^\\+[1-9][0-9]{1,14}$" },
-      "TemplateParameters": { "type": "object", "additionalProperties": { "type": "string" }, "default": {} },
+      "Reference": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+      },
+      "PhoneNumber": {
+        "type": "string",
+        "pattern": "^\\+[1-9][0-9]{1,14}$"
+      },
+      "TemplateParameters": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {}
+      },
       "SendRequest": {
         "oneOf": [
-          { "$ref": "#/components/schemas/EmailRequest" },
-          { "$ref": "#/components/schemas/WhatsappRequest" },
-          { "$ref": "#/components/schemas/SmsRequest" }
+          {
+            "$ref": "#/components/schemas/EmailRequest"
+          },
+          {
+            "$ref": "#/components/schemas/WhatsappRequest"
+          },
+          {
+            "$ref": "#/components/schemas/SmsRequest"
+          }
         ],
         "discriminator": {
           "propertyName": "channel",
@@ -119,91 +363,345 @@
         }
       },
       "EmailRequest": {
+        "description": "Delivery mode requires a verified configured sender. Promotional email requires consent, no suppression and a configured unsubscribe group. Dynamic templates must be mapped by the operator; promotional templates must contain an unsubscribe link.",
         "type": "object",
         "additionalProperties": false,
-        "required": ["channel", "sender_id", "to", "purpose", "subject", "content"],
+        "required": [
+          "channel",
+          "sender_id",
+          "to",
+          "purpose",
+          "content"
+        ],
         "properties": {
-          "channel": { "const": "email" },
-          "sender_id": { "$ref": "#/components/schemas/Reference" },
-          "to": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", "maxLength": 254 },
-          "purpose": { "type": "string", "enum": ["transactional", "promotional"] },
-          "subject": { "type": "string", "maxLength": 998, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$" },
-          "content": { "$ref": "#/components/schemas/EmailContent" }
-        }
+          "channel": {
+            "const": "email"
+          },
+          "sender_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "maxLength": 254
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "transactional",
+              "promotional"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 998,
+            "description": "Required and nonblank for text/html/provider templates. Omit or use empty string for saved_template."
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailContent"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "content": {
+                  "properties": {
+                    "type": {
+                      "const": "saved_template"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "purpose": {
+                  "const": "transactional"
+                },
+                "subject": {
+                  "const": ""
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "subject"
+              ],
+              "properties": {
+                "subject": {
+                  "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+                }
+              }
+            }
+          }
+        ]
       },
       "EmailContent": {
         "oneOf": [
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["type", "body"],
+            "required": [
+              "type",
+              "body"
+            ],
             "properties": {
-              "type": { "type": "string", "enum": ["text", "html"] },
-              "body": { "type": "string", "maxLength": 262144, "pattern": "\\S" }
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "html"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 262144,
+                "pattern": "\\S"
+              }
             }
           },
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["type", "template_id"],
+            "required": [
+              "type",
+              "template_id"
+            ],
             "properties": {
-              "type": { "const": "template" },
-              "template_id": { "$ref": "#/components/schemas/Reference" },
-              "parameters": { "$ref": "#/components/schemas/TemplateParameters" }
+              "type": {
+                "const": "template"
+              },
+              "template_id": {
+                "$ref": "#/components/schemas/Reference"
+              },
+              "parameters": {
+                "$ref": "#/components/schemas/TemplateParameters"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "name"
+            ],
+            "properties": {
+              "type": {
+                "const": "saved_template"
+              },
+              "name": {
+                "$ref": "#/components/schemas/Reference"
+              },
+              "values": {
+                "$ref": "#/components/schemas/TemplateValues"
+              }
             }
           }
         ]
       },
       "WhatsappRequest": {
+        "description": "WhatsApp Business approved text template. The tenant sender configuration maps template_id to the approved provider ID, explicit parameter order and utility, authentication or marketing category. All categories require WhatsApp opt-in; marketing additionally requires promotional permission. Authentication maps its code to both body and OTP button. Media, flow and other dynamic button/header mappings are not supported.",
         "type": "object",
         "additionalProperties": false,
-        "required": ["channel", "sender_id", "to", "template_id"],
+        "required": [
+          "channel",
+          "sender_id",
+          "to",
+          "template_id"
+        ],
         "properties": {
-          "channel": { "const": "whatsapp" },
-          "sender_id": { "$ref": "#/components/schemas/Reference" },
-          "to": { "$ref": "#/components/schemas/PhoneNumber" },
-          "template_id": { "$ref": "#/components/schemas/Reference" },
-          "parameters": { "$ref": "#/components/schemas/TemplateParameters" }
+          "channel": {
+            "const": "whatsapp"
+          },
+          "sender_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "to": {
+            "$ref": "#/components/schemas/PhoneNumber"
+          },
+          "template_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/TemplateParameters"
+          }
         }
       },
       "SmsRequest": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["channel", "sender_id", "to", "body"],
+        "required": [
+          "channel",
+          "sender_id",
+          "to",
+          "body"
+        ],
         "properties": {
-          "channel": { "const": "sms" },
-          "sender_id": { "$ref": "#/components/schemas/Reference" },
-          "to": { "$ref": "#/components/schemas/PhoneNumber" },
-          "body": { "type": "string", "maxLength": 1600, "pattern": "\\S" }
+          "channel": {
+            "const": "sms"
+          },
+          "sender_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "to": {
+            "$ref": "#/components/schemas/PhoneNumber"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 1600,
+            "pattern": "\\S"
+          }
         }
       },
       "SendAccepted": {
         "type": "object",
-        "required": ["message_id", "status"],
+        "required": [
+          "message_id",
+          "status"
+        ],
         "properties": {
-          "message_id": { "$ref": "#/components/schemas/Reference" },
-          "status": { "const": "queued" }
+          "message_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "status": {
+            "const": "queued"
+          }
         }
       },
       "MessageStatus": {
         "type": "object",
-        "required": ["message_id", "channel", "status"],
+        "required": [
+          "message_id",
+          "channel",
+          "status"
+        ],
         "properties": {
-          "message_id": { "$ref": "#/components/schemas/Reference" },
-          "channel": { "type": "string", "enum": ["email", "whatsapp", "sms"] },
-          "status": { "$ref": "#/components/schemas/DeliveryStatus" }
+          "message_id": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "whatsapp",
+              "sms"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          }
         }
       },
       "DeliveryStatus": {
+        "description": "submitted means provider acceptance only. This release does not ingest provider delivery callbacks and never automatically reports delivered. delivery_unknown means acceptance was ambiguous or a claimed attempt was interrupted; automatic resend is disabled.",
         "type": "string",
-        "enum": ["queued", "submitted", "delivered", "failed", "suppressed", "delivery_unknown"]
+        "enum": [
+          "queued",
+          "submitted",
+          "delivered",
+          "failed",
+          "suppressed",
+          "delivery_unknown"
+        ]
       },
       "ApiError": {
         "type": "object",
-        "required": ["code", "message"],
+        "required": [
+          "code",
+          "message"
+        ],
         "properties": {
-          "code": { "type": "string", "enum": ["invalid_request", "unauthenticated", "forbidden", "idempotency_conflict", "not_found", "unavailable"] },
-          "message": { "type": "string" }
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "unauthenticated",
+              "forbidden",
+              "idempotency_conflict",
+              "not_found",
+              "unavailable"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplateValues": {
+        "type": "object",
+        "maxProperties": 64,
+        "propertyNames": {
+          "pattern": "^[A-Za-z0-9_]{1,64}$"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "description": "Exact placeholder names, string values. Limits on templates and rendering use UTF-8 bytes."
+      },
+      "EmailTemplate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "subject",
+          "format",
+          "body"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 998
+          },
+          "format": {
+            "enum": [
+              "text",
+              "html"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 262144
+          }
+        },
+        "description": "Transactional email fragment. {{name}} substitutes text; {{url:name}} is allowed only as a complete double-quoted href value. HTML uses a restricted fragment tag grammar. Subject/body and expanded size limits are UTF-8 bytes; invalid contexts and exact-value mismatches return 400."
+      },
+      "TemplatePreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "template",
+          "values"
+        ],
+        "properties": {
+          "template": {
+            "$ref": "#/components/schemas/EmailTemplate"
+          },
+          "values": {
+            "$ref": "#/components/schemas/TemplateValues"
+          }
+        }
+      },
+      "RenderedEmail": {
+        "type": "object",
+        "required": [
+          "subject",
+          "content"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailContent"
+          }
         }
       }
     }

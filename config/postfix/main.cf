@@ -1,0 +1,25 @@
+# Local-only MTA. Production direct delivery requires a separate reviewed policy.
+compatibility_level = 3.6
+myhostname = mail.relay360.test
+mydomain = relay360.test
+myorigin = $mydomain
+mydestination = $myhostname, $mydomain, localhost
+inet_interfaces = all
+inet_protocols = ipv4
+mynetworks = 127.0.0.0/8
+smtpd_relay_restrictions = reject_unauth_destination
+smtpd_recipient_restrictions = reject_non_fqdn_recipient, reject_unlisted_recipient
+smtpd_peername_lookup = no
+smtpd_tls_security_level = none
+smtp_tls_security_level = none
+relay_domains =
+# Defense in depth: neither SMTP clients nor locally generated mail can relay outward.
+default_transport = error:outbound delivery disabled in local SMTP stack
+relay_transport = error:outbound relay disabled in local SMTP stack
+alias_maps = hash:/etc/aliases
+alias_database = hash:/etc/aliases
+local_recipient_maps = proxy:unix:passwd.byname $alias_maps
+mail_spool_directory = /var/mail
+mailbox_size_limit = 0
+message_size_limit = 2097152
+maillog_file = /dev/stdout

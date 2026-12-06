@@ -1,0 +1,17 @@
+{
+  "senders": [
+    {
+      "tenant": "local",
+      "id": "local-email",
+      "verified": true,
+      "provider": {
+        "type": "smtp",
+        "host": "smtp",
+        "port": 25,
+        "from": "fixture@relay360.test",
+        "tls": "none"
+      }
+    }
+  ],
+  "simulation_only": true
+}

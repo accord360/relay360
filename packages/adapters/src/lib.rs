@@ -1,7 +1,6 @@
-//! Shared process composition and API key authentication.
-
-mod auth;
-mod local;
-
-pub use auth::ApiKeys;
-pub use local::{LocalApi, local_application};
+//! Incoming and outgoing adapters, assembled by the shared bootstrap.
+mod bootstrap;
+pub mod incoming;
+pub mod outgoing;
+pub use bootstrap::{LocalApi, local_application, local_application_with_channels};
+pub use incoming::auth::ApiKeys;

@@ -1,0 +1,11 @@
+.git
+.agents
+.codex
+target
+**/target
+.env
+.env.*
+!.env.example
+delivery.json
+*.sqlite*
+node_modules

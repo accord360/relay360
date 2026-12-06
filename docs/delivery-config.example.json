@@ -1,0 +1,65 @@
+{
+  "senders": [
+    {
+      "tenant": "local",
+      "id": "email",
+      "verified": false,
+      "provider": {
+        "type": "sendgrid",
+        "api_key_env": "SENDGRID_API_KEY",
+        "from": "sender@example.test",
+        "unsubscribe_group_id": 123,
+        "templates": {
+          "welcome": {
+            "id": "d-replace-with-your-dynamic-template-id",
+            "parameters": ["name"],
+            "has_unsubscribe_link": false
+          }
+        }
+      }
+    },
+    {
+      "tenant": "local",
+      "id": "whatsapp",
+      "verified": false,
+      "provider": {
+        "type": "gupshup",
+        "api_key_env": "GUPSHUP_API_KEY",
+        "source": "+15555550100",
+        "app_name": "replace-with-your-business-app-name",
+        "templates": {
+          "order": {
+            "id": "replace-with-approved-utility-template-id",
+            "category": "utility",
+            "approved": false,
+            "parameters": ["order_number", "name"]
+          },
+          "otp": {
+            "id": "replace-with-approved-authentication-template-id",
+            "category": "authentication",
+            "approved": false,
+            "parameters": ["code"]
+          },
+          "sale": {
+            "id": "replace-with-approved-marketing-template-id",
+            "category": "marketing",
+            "approved": false,
+            "parameters": ["offer"]
+          }
+        }
+      }
+    },
+    {
+      "tenant": "local",
+      "id": "sms",
+      "verified": false,
+      "provider": {
+        "type": "twilio",
+        "account_sid": "AC00000000000000000000000000000000",
+        "auth_token_env": "TWILIO_AUTH_TOKEN",
+        "from": "+15555550100"
+      }
+    }
+  ],
+  "permissions": []
+}

@@ -10,6 +10,9 @@ pub(crate) async fn check(
     tenant: &TenantId,
     request: &SendRequest,
 ) -> Result<(), ApplicationError> {
+    if !store.submission_is_allowed(tenant, request).await? {
+        return Err(ApplicationError::SenderUnavailable);
+    }
     if !store
         .sender_is_enabled(tenant, request.sender_id(), request.channel())
         .await?

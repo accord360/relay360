@@ -2,17 +2,21 @@
 
 ## Project scope
 
-Relay360 is a Rust messaging platform for transactional email, promotional email, WhatsApp, and SMS. See [product scope](docs/PRODUCT.md) and [architecture](docs/architecture.md) for the planned system. Check the implementation before describing a capability as available. The API currently accepts and reads queued messages using process-local storage. PostgreSQL persistence, background delivery, provider integrations, and the Rust SDK are planned.
+Relay360 primarily provides internal SMTP email for owned applications including Agent360 and Op360. SMS/Twilio and WhatsApp/Gupshup integrations are retained behind independent default-off operator flags. See [product scope](docs/PRODUCT.md) and [architecture](docs/architecture.md) for the planned system. Check the implementation before describing a capability as available. The API supports queue-only process-local storage and opt-in durable PostgreSQL delivery with an in-process dispatcher, SendGrid email, opt-in SMTP transactional text/HTML email, Gupshup WhatsApp Business templates, Twilio SMS, and the Rust SDK. Full Compose defaults to persistent PostgreSQL and simulated acceptance; see docs/COMPOSE.md and docs/DELIVERY.md for setup and limits. A separate worker, delivery callbacks and automatic reconciliation remain planned.
 
 ## Workspace boundaries
 
 | Location | Responsibility |
 | --- | --- |
-| `apps/api` | Axum routes, HTTP request and response handling, and process entry point. |
-| `packages/core` | Provider-independent message types, delivery rules, ports, and the OpenAPI contract at `openapi/v1.yaml`. |
-| `packages/application` | Tenant-scoped submission and status use cases, policy checks, and idempotency. |
-| `packages/adapters` | Startup composition, configuration, and API key authentication. |
-| `packages/storage` | Implementations of core persistence ports. The current implementation is in-memory. |
+| `apps/api` | Thin executable and router re-export; integration tests retain the public entrypoint. |
+| `apps/web` | TanStack React message composition/lookup, caller-key memory session and restricted same-origin proxy. Shared controls/theme come from the actual `@accord360/ui` package, not copied Auth360 code. |
+| `packages/core` | Domain types, delivery rules, repository/provider ports and OpenAPI at `openapi/v1.yaml`. |
+| `packages/application` | Tenant-scoped submission/status use cases, policy and idempotency; independent of concrete adapters. |
+| `packages/runtime` | Conservative dispatch lifecycle and policy rechecks via core ports. |
+| `packages/adapters/src/incoming` | HTTP handlers, inbound authentication and existing launcher/operator command handling. |
+| `packages/adapters/src/outgoing` | Concrete PostgreSQL and deliberate in-memory repositories, database connections, provider clients and simulation. |
+| `packages/adapters/src/bootstrap.rs` | Shared configuration and composition of incoming/outgoing adapters. |
+| `packages/sdk` | Typed Rust HTTP client using the public API and shared wire types. |
 
 Keep server transport and provider details out of the core. Keep reusable packages independent of `apps/`. Update the OpenAPI contract and HTTP tests when changing client-visible behavior. Document configuration defaults in `.env.example` and keep local credentials in the ignored `.env`.
 

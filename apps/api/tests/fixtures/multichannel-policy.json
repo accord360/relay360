@@ -1,0 +1,90 @@
+{
+  "senders": [
+    {
+      "tenant": "local",
+      "id": "local-email",
+      "verified": true,
+      "provider": {
+        "type": "sendgrid",
+        "api_key_env": "SENDGRID_API_KEY",
+        "from": "sender@example.test",
+        "unsubscribe_group_id": 123,
+        "templates": {
+          "welcome": {
+            "id": "d-replace-with-your-dynamic-template-id",
+            "parameters": [
+              "name"
+            ],
+            "has_unsubscribe_link": true
+          }
+        }
+      }
+    },
+    {
+      "tenant": "local",
+      "id": "local-whatsapp",
+      "verified": true,
+      "provider": {
+        "type": "gupshup",
+        "api_key_env": "GUPSHUP_API_KEY",
+        "source": "+15555550100",
+        "app_name": "replace-with-your-business-app-name",
+        "templates": {
+          "order": {
+            "id": "replace-with-approved-utility-template-id",
+            "category": "utility",
+            "approved": true,
+            "parameters": [
+              "order_number",
+              "name"
+            ]
+          },
+          "otp": {
+            "id": "replace-with-approved-authentication-template-id",
+            "category": "authentication",
+            "approved": true,
+            "parameters": [
+              "code"
+            ]
+          },
+          "sale": {
+            "id": "replace-with-approved-marketing-template-id",
+            "category": "marketing",
+            "approved": true,
+            "parameters": [
+              "offer"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "tenant": "local",
+      "id": "local-sms",
+      "verified": true,
+      "provider": {
+        "type": "twilio",
+        "account_sid": "AC00000000000000000000000000000000",
+        "auth_token_env": "TWILIO_AUTH_TOKEN",
+        "from": "+15555550100"
+      }
+    }
+  ],
+  "permissions": [
+    {
+      "tenant": "local",
+      "channel": "email",
+      "recipient": "buyer@example.test",
+      "consented": true,
+      "promotional": true
+    },
+    {
+      "tenant": "local",
+      "channel": "whatsapp",
+      "recipient": "+15555550101",
+      "consented": true,
+      "promotional": true
+    }
+  ],
+  "simulation_only": true
+}

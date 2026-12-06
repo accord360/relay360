@@ -10,6 +10,7 @@ pub enum ApplicationError {
     RecipientSuppressed,
     IdempotencyConflict,
     MessageNotFound,
+    TemplateNotFound,
     Unavailable(StorageError),
 }
 
@@ -24,6 +25,7 @@ impl fmt::Display for ApplicationError {
             Self::RecipientSuppressed => "recipient is suppressed for promotional email",
             Self::IdempotencyConflict => "idempotency key was used for a different request",
             Self::MessageNotFound => "message not found",
+            Self::TemplateNotFound => "email template not found",
             Self::Unavailable(_) => "the messaging service is temporarily unavailable",
         };
         formatter.write_str(message)

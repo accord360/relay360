@@ -1,0 +1,127 @@
+x-api: &api
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 25s
+  healthcheck:
+    test: ["CMD", "relay360-api", "--healthcheck"]
+    interval: 5s
+    timeout: 3s
+    start_period: 5s
+    retries: 5
+
+services:
+  api:
+    <<: *api
+    profiles: [full, smtp]
+    environment:
+      RELAY360_BIND: 0.0.0.0:8080
+      RELAY360_API_KEY: ${RELAY360_API_KEY:-relay360-local-development-key}
+      RELAY360_TENANT: ${RELAY360_TENANT:-local}
+      RELAY360_DATABASE_URL: postgresql://relay360:${RELAY360_POSTGRES_PASSWORD:-relay360-local-db-password}@db:5432/relay360?sslmode=disable
+      RELAY360_DELIVERY_CONFIG: /etc/relay360/bootstrap.json
+      RELAY360_DELIVERY_MODE: ${RELAY360_DELIVERY_MODE:-simulate}
+      RELAY360_ENABLE_SMS: ${RELAY360_ENABLE_SMS:-false}
+      RELAY360_ENABLE_WHATSAPP: ${RELAY360_ENABLE_WHATSAPP:-false}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+      GUPSHUP_API_KEY: ${GUPSHUP_API_KEY:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      SMTP_AUTH_USERNAME: ${SMTP_AUTH_USERNAME:-}
+      SMTP_AUTH_PASSWORD: ${SMTP_AUTH_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      smtp:
+        condition: service_healthy
+    networks: [default, local-mail]
+    ports:
+      - "127.0.0.1:${RELAY360_PORT:-8080}:8080"
+    volumes:
+      - type: bind
+        source: ${RELAY360_BOOTSTRAP_POLICY:-./config/simulation.json}
+        target: /etc/relay360/bootstrap.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  db:
+    image: postgres:17-bookworm
+    profiles: [full, smtp]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: relay360
+      POSTGRES_DB: relay360
+      POSTGRES_PASSWORD: ${RELAY360_POSTGRES_PASSWORD:-relay360-local-db-password}
+    volumes:
+      - relay360-postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  web:
+    profiles: [full, smtp]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      RELAY360_API_ORIGIN: http://api:8080
+      RELAY360_DELIVERY_MODE: ${RELAY360_CONSOLE_MODE:-${RELAY360_DELIVERY_MODE:-simulate}}
+      RELAY360_ENABLE_SMS: ${RELAY360_ENABLE_SMS:-false}
+      RELAY360_ENABLE_WHATSAPP: ${RELAY360_ENABLE_WHATSAPP:-false}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${RELAY360_WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api-dev:
+    <<: *api
+    profiles: [dev]
+    environment:
+      RELAY360_ENABLE_SMS: ${RELAY360_ENABLE_SMS:-false}
+      RELAY360_ENABLE_WHATSAPP: ${RELAY360_ENABLE_WHATSAPP:-false}
+      RELAY360_BIND: 0.0.0.0:8080
+      RELAY360_API_KEY: ${RELAY360_API_KEY:-relay360-local-development-key}
+    ports:
+      - "127.0.0.1:${RELAY360_DEV_PORT:-8081}:8080"
+
+  smtp:
+    profiles: [full, smtp]
+    build:
+      context: .
+      dockerfile: config/postfix/Dockerfile
+    hostname: mail.relay360.test
+    restart: unless-stopped
+    volumes:
+      - smtp-mailbox:/var/mail
+      - smtp-queue:/var/spool/postfix
+    healthcheck:
+      test: ["CMD-SHELL", "postfix status >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [local-mail]
+
+networks:
+  local-mail:
+    internal: true
+
+volumes:
+  relay360-postgres-data:
+  smtp-mailbox:
+  smtp-queue:

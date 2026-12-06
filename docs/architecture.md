@@ -1,121 +1,60 @@
+> Current deployment defaults to SMTP email policy and independent default-off SMS/WhatsApp gates. API admission, runtime policy and the gateway enforce these gates. An additive PostgreSQL phone authorization marker holds pre-upgrade phone jobs for review; see DELIVERY.md. Existing multi-channel architecture remains available only with explicit operator opt-in.
+
 # Relay360 architecture
 
-Relay360 uses the same package boundaries as Agent360 for its messaging runtime. Reusable components live in `packages/`, and runnable entry points live in `apps/`. The public API lives in `apps/api` and serves direct HTTP callers and Relay360 SDK users. See the [product design](PRODUCT.md) for scope and release acceptance.
+Relay360 separates domain and use cases from incoming and outgoing adapters. The API host and Rust SDK use the public contract at `packages/core/openapi/v1.yaml`. The current single-host stack is an API process with an embedded dispatcher and PostgreSQL; provider callbacks, a separate worker process and automatic reconciliation remain planned.
 
-## Workspace layout
+## Current workspace
 
 ```text
-relay360/
-  apps/
-    api/
-    worker/
-  packages/
-    core/
-      openapi/
-        v1.yaml
-    application/
-    runtime/
-    storage/
-    providers/
-    adapters/
-    sdk/
-      Cargo.toml
-      src/
-  docs/
-    PRODUCT.md
-    architecture.md
+apps/api/                         thin executable and router compatibility re-export
+apps/web/                         TanStack React dashboard and restricted same-origin proxy
+packages/core/                    domain types, delivery rules, ports and OpenAPI
+packages/application/             submission, status and send-policy use cases
+packages/runtime/                 conservative dispatch lifecycle
+packages/adapters/
+  src/bootstrap.rs                environment/configuration and composition
+  src/incoming/
+    http.rs, http/error.rs        HTTP routes, request/response and errors
+    auth.rs                       inbound API-key authentication
+    cli.rs                        launcher, health check and policy import handlers
+  src/outgoing/
+    repositories/memory.rs        deliberate process-local development/test store
+    repositories/postgres.rs        PostgreSQL connections, messages, queue and settings
+    providers.rs                  SendGrid, Gupshup, Twilio and simulation adapters
+packages/sdk/                     typed async Rust HTTP client
 ```
 
-| Component | Responsibility |
-| --- | --- |
-| `apps/api` | Runs the public HTTP API and owns route registration, request and response mapping, and provider callback endpoints. |
-| `apps/worker` | Runs background dispatch and delivery event processing. |
-| `packages/core` | Owns provider-independent message types, delivery states, transition rules, and interfaces for persistence, jobs, and channel gateways. Holds the public HTTP specification at `openapi/v1.yaml`. |
-| `packages/application` | Composes the messaging service. Owns use cases for submission, status reads, sender and provider selection, send policy, and delivery updates. |
-| `packages/runtime` | Runs the durable delivery lifecycle using core interfaces. Owns job execution, retry scheduling, lease recovery, and reconciliation of uncertain attempts. |
-| `packages/storage` | Implements PostgreSQL persistence, transactions, and the durable job queue. Provides in-memory fixtures for local tests. |
-| `packages/providers` | Implements email, WhatsApp, and SMS gateways. Translates payloads and verifies and normalizes provider callbacks. |
-| `packages/adapters` | Provides shared process bootstrap, configuration, secret resolution, authentication middleware, telemetry, and shutdown wiring for the two apps. |
-| `packages/sdk` | Houses `relay360-sdk`, the first public client crate. It is a typed, async Rust client for the HTTP API defined by the OpenAPI contract in core. |
+There is no separate storage or providers crate. Concrete implementations belong to outgoing adapters. The core owns `MessageStore`, `DispatchStore`, `SettingsStore`, `SendPolicyStore` and `ChannelGateway` ports with domain types. Application depends on core; runtime depends on application and core; adapters compose these with their concrete implementations. Core, use cases and SDK never import adapters or apps. `apps/api` depends on adapters for production handling, retains `relay360_api::router`, and keeps integration tests at the existing entrypoint.
 
-Application depends on core and runtime. Runtime, storage, and providers each depend on core. Adapters assemble the application and its concrete integrations at startup. Both apps consume that composition. The API host and SDKs use the OpenAPI specification as the public wire contract. Core domain types stay independent of the HTTP framework, and packages have no dependencies on `apps/`.
+## API and SDK
 
-### Application composition
+`POST /v1/messages` authenticates a tenant, validates a channel-specific request, checks sender and recipient policy, and atomically queues a message with its idempotency receipt. It returns the unchanged `202` response with a message ID and queued status. Replaying the same tenant/key/normalized request returns the original receipt; a different request conflicts. `GET /v1/messages/{messageId}` reads only the authenticated tenant's message.
 
-The application root receives explicit configuration for storage, enabled channels, provider gateways, sender routing, and send policy. Startup validates configured integration references and channel compatibility. Tenant-specific sender and integration records are loaded at request or job time, with the tenant scope carried into every lookup. Bootstrap resolves secret references to construct clients. The API submits or reads a message through the application, and the worker uses the same application policy when executing a queued delivery through the runtime.
+The SDK exposes `client.messages().send(request, idempotency_key)` and `.get(message_id)` over these same endpoints. Provider credentials remain server-side. The SDK does not automatically retry ambiguous sends.
 
-## Message model
+## Storage and configuration
 
-Each submission targets one recipient on one channel. Email uses `purpose: transactional` or `purpose: promotional` so Relay360 can enforce the right policy and report the right delivery outcome. Each channel has its own payload shape under a shared submission API.
+Full Compose starts PostgreSQL 17 as service `db` and health-gates API startup on `pg_isready`. The named `relay360-postgres-data` volume mounts at `/var/lib/postgresql/data`. The API and embedded worker use `RELAY360_DATABASE_URL` through the async outgoing PostgreSQL adapter. Startup runs the idempotent SQL migration in `outgoing/repositories/migrations` under a PostgreSQL advisory transaction lock. The API image runs as UID 65532 and does not store database files itself.
 
-| Channel | Submission data |
-| --- | --- |
-| Email | Verified sender, recipient address, purpose, subject, and body or template. Promotional sends use a consent record and an unsubscribe mechanism. |
-| WhatsApp | Sender, recipient phone number, and a template with parameters for the first release. The adapter checks provider-specific template requirements. |
-| SMS | Sender, recipient phone number, and message body. Store phone numbers in E.164 format. |
+`messages` stores tenant identity, payload, original acceptance/idempotency key, pending/claimed job, public status and provider ID in one transactional record. `settings` stores the local host's tenant/API-key fingerprint (`api_identity`) and sender/template/consent/suppression configuration (`delivery_policy`). The supplied API secret must match the persisted identity; plaintext API and provider secrets are not stored in settings.
 
-The core models a `Message` as the tenant-scoped request, a `DeliveryAttempt` as a provider submission attempt, and a `DeliveryEvent` as the normalized evidence received about an attempt. Sender configuration, consent, and suppressions are also tenant-scoped. Provider adapters receive credential references through server-side configuration.
+Policy seeds from `RELAY360_DELIVERY_CONFIG` only when absent. Subsequent starts use the database, even if the seed changes or is removed. `--import-policy PATH` validates and atomically replaces the persisted policy. Gates reload it from PostgreSQL at acceptance and dispatch. File-backed provider constructors remain available for deliberate fixture/custom-host use. See [the complete persistence audit](COMPOSE.md#persistence-audit).
 
-## Public integration layers
+## Dispatch and truthful outcomes
 
-| Layer | Location | Boundary |
-| --- | --- | --- |
-| SDK | `packages/sdk` (`relay360-sdk`) | Rust application code uses typed async methods. The client handles request encoding, authentication headers, and decoding API responses and errors. |
-| API | `apps/api` | The HTTP server accepts both SDK and direct HTTP requests, authenticates callers, validates requests, and delegates to `packages/application`. |
+The serial dispatcher runs inside the API process. It transactionally claims a job and records `delivery_unknown` before network I/O, checks policy again, then calls the configured gateway. A policy infrastructure error before a call safely releases the job; policy rejection suppresses it. Provider acceptance records `submitted` and the provider ID; definite rejection records `failed`. Ambiguous results or cancelled attempts remain unknown and are never automatically resent.
 
-SDK calls and direct HTTP calls use the same `/v1` endpoints. Both get the same authorization, idempotency, and delivery behavior because they enter through the same application use cases.
+Full defaults to simulation, which exercises configured policy and queue dispatch without resolving provider credentials or making external HTTP calls. Simulated IDs start with `simulated_`; status is `submitted`, not `delivered`. Its demo policy is marked simulation-only and cannot be used by live gateways, including after policy import.
 
-### API layer
+Live mode uses SendGrid Mail Send, Gupshup approved WhatsApp Business templates and Twilio SMS. Promotional email requires consent and ASM unsubscribe configuration. All WhatsApp templates require opt-in; marketing additionally requires promotional permission. Utility, authentication and marketing use configured approved categories and explicit parameter ordering. Provider callbacks are not implemented, so recipient delivery is not established by either live submission or simulation.
 
-`packages/core/openapi/v1.yaml` defines request schemas, authentication, headers, responses, and error codes. `apps/api` implements the runtime endpoints. SDK clients use the same specification, and contract checks compare API behavior with it. The OpenAPI document is an asset in core and can be used without compiling the core crate.
+## Deployment boundaries and future work
 
-| Endpoint | Behavior |
-| --- | --- |
-| `POST /v1/messages` | Authenticates the caller, validates the channel payload, checks sender and send policy, and durably queues a message. Returns `202 Accepted` with a Relay360 message ID and `queued` status. |
-| `GET /v1/messages/{messageId}` | Returns the status of a message owned by the authenticated tenant. |
+The `full` profile runs the entire current stack; `dev` and native execution with no database/config variables deliberately retain the ephemeral queue-only workflow. There is no signup or usage UI. The serial embedded worker uses async PostgreSQL operations; a separately deployed worker and connection pool can be added through the existing ports. Future verified callbacks/reconciliation must correlate by tenant/integration/attempt, deduplicate events and avoid unsafe retries. See [Compose operation](COMPOSE.md) and [provider/SDK setup](DELIVERY.md).
 
-The send endpoint requires an `Idempotency-Key` header. The key is scoped to the tenant and operation. Repeating the same key and normalized request returns the original acceptance response. Repeating the key with a different request returns `409 Conflict`. Publish the retention period in the API contract before release. API keys resolve the tenant on the server, and all sender and message lookups use that tenant scope.
+The removed SQLite prototype has no retained backend or automatic data migration. Existing local SQLite files are untouched. `RELAY360_DATABASE` paths now produce a startup error explaining the new URL setting. See the preservation instructions in [Compose operation](COMPOSE.md).
 
-### SDK layer
+## Browser console
 
-`relay360-sdk` exposes `client.messages().send(request, idempotency_key).await` and `client.messages().get(message_id).await`, with typed channel payloads, message statuses, and API errors. The client accepts a base URL and API key so consumers can use the same crate against self-hosted or managed Relay360. It sends the supplied `Idempotency-Key` on every retry of the same submission. Provider selection and delivery retries belong to the server.
-
-The crate uses core’s OpenAPI contract and can be used independently of the server application, runtime, storage, and provider crates. HTTP contract tests cover request serialization, response decoding, and idempotency-key forwarding.
-
-## Delivery flow
-
-```mermaid
-sequenceDiagram
-    participant Client
-    participant API
-    participant DB as PostgreSQL
-    participant Worker
-    participant Provider
-    Client->>API: Submit message
-    API->>DB: Store message and dispatch job together
-    API-->>Client: Return message ID and queued status
-    Worker->>DB: Claim job and record attempt
-    Worker->>Provider: Submit delivery attempt
-    Worker->>DB: Record submission outcome
-    Provider->>API: Send delivery callback
-    API->>DB: Store verified event and processing job together
-    Worker->>DB: Apply event and update message status
-```
-
-1. The API writes the message, idempotency record, and dispatch job in one PostgreSQL transaction. Concurrent submissions with the same key are resolved by a database uniqueness constraint. The API responds after commit.
-2. The worker claims the job with a lease, rechecks send policy, and persists the attempt before submitting to the configured provider. The policy recheck catches a queued promotional message whose recipient has since unsubscribed.
-3. A definite transient rejection can be retried with a bounded backoff. Permanent rejections end the attempt. If a timeout or worker crash leaves provider acceptance uncertain, reconcile through a provider lookup, a callback, or a replay with the same provider idempotency key where supported. Keep the message in `delivery_unknown` when no safe reconciliation is available. Lease recovery follows the same rule for an attempt whose provider call may have started.
-4. The API verifies provider callbacks against the receiving integration and durably stores each event before acknowledging it. It deduplicates by the provider integration and stable event identity. The worker correlates events to attempts within that integration, keeps unmatched events for later reconciliation, and applies state transitions that handle duplicate and out-of-order updates.
-
-| Public status | Meaning |
-| --- | --- |
-| `queued` | Relay360 accepted the message and is waiting to dispatch it or retry an eligible attempt. |
-| `submitted` | The provider accepted the message for delivery. |
-| `delivered` | The provider reported delivery. |
-| `failed` | A permanent failure occurred or eligible retries were exhausted. |
-| `suppressed` | Send policy blocked a queued message before dispatch. |
-| `delivery_unknown` | Relay360 cannot yet determine whether the provider accepted the attempt. |
-
-## Deployment baseline
-
-The proposed stack follows Agent360’s Rust workspace structure, with Axum for the API, Tokio for async execution, and PostgreSQL for state and jobs. Run the API and worker as separate processes from the same monorepo. Start with one configured provider per channel and tenant. See the [product design](PRODUCT.md) for release order.
+The full profile also serves `apps/web`: React, TanStack Router/Query and the actual shadcn-based `@accord360/ui` distribution artifact. Shared UI/theme source remains in the sibling Accord360 UI project; Relay360 declares a versioned local tarball dependency with lock integrity for clean/Docker installs. The proxy permits only existing message POST/GET routes and forwards the caller’s tab-memory bearer key. It has no server API key, provider credential or database connection. The UI introduces no accounts/history/usage API and does not change runtime responsibilities.

@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  Relay360 is a Rust messaging API for transactional email, promotional email, WhatsApp, and SMS.
+  Relay360 primarily provides internal SMTP email for owned applications, including Agent360 and Op360. SMS and WhatsApp integrations remain behind independent default-off operator flags.
   The public HTTP contract is packages/core/openapi/v1.yaml. The API and Rust SDK share this contract.
   The authenticated tenant scopes message, sender, consent, suppression, and idempotency lookups.
   Message acceptance, its idempotency receipt, and its dispatch job must be written atomically.

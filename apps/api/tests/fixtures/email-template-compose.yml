@@ -1,0 +1,22 @@
+# Disposable localhost-only fixtures. Postfix's checked-in policy disables external delivery.
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: fixture
+      POSTGRES_PASSWORD: fixture-only
+      POSTGRES_DB: fixture
+    ports: ["127.0.0.1:0:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "fixture"]
+      interval: 1s
+      retries: 30
+  smtp:
+    build:
+      context: ../../../..
+      dockerfile: config/postfix/Dockerfile
+    ports: ["127.0.0.1:0:25"]
+    healthcheck:
+      test: ["CMD-SHELL", "postfix status >/dev/null 2>&1"]
+      interval: 1s
+      retries: 30

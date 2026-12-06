@@ -8,6 +8,7 @@ COPY packages/ ./packages/
 RUN cargo build --locked --release -p relay360-api --bin relay360-api
 
 FROM debian:bookworm-slim
+RUN mkdir -p /etc/relay360
 COPY --from=build /workspace/target/release/relay360-api /usr/local/bin/relay360-api
 
 ENV RELAY360_BIND=0.0.0.0:8080

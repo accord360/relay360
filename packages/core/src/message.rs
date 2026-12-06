@@ -36,6 +36,11 @@ pub enum EmailContent {
     Html {
         body: String,
     },
+    SavedTemplate {
+        name: String,
+        #[serde(default)]
+        values: BTreeMap<String, String>,
+    },
     Template {
         template_id: String,
         #[serde(default)]
@@ -50,6 +55,7 @@ pub enum SendRequest {
         sender_id: String,
         to: String,
         purpose: EmailPurpose,
+        #[serde(default)]
         subject: String,
         content: EmailContent,
     },
@@ -87,9 +93,18 @@ impl SendRequest {
 
 /// A payload that has passed the provider-independent validation rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ValidatedSubmission(SendRequest);
+pub struct ValidatedSubmission(SendRequest, Option<SendRequest>);
 
 impl ValidatedSubmission {
+    pub fn original_request(&self) -> &SendRequest {
+        self.1.as_ref().unwrap_or(&self.0)
+    }
+
+    pub fn with_rendered(self, rendered: SendRequest) -> Result<Self, ValidationError> {
+        let validated = Self::try_from(rendered)?;
+        Ok(Self(validated.0, Some(self.0)))
+    }
+
     pub fn request(&self) -> &SendRequest {
         &self.0
     }
@@ -117,10 +132,28 @@ impl TryFrom<SendRequest> for ValidatedSubmission {
                     "subject",
                     "must fit on one line",
                 )?;
-                validate_text("subject", subject, 998)?;
+                if !matches!(content, EmailContent::SavedTemplate { .. }) {
+                    validate_text("subject", subject, 998)?;
+                }
                 match content {
                     EmailContent::Text { body } | EmailContent::Html { body } => {
                         validate_text("content.body", body, 262_144)?;
+                    }
+                    EmailContent::SavedTemplate { name, values } => {
+                        validate_reference("content.name", name)?;
+                        require(
+                            subject.is_empty(),
+                            "subject",
+                            "must be omitted or empty for saved templates",
+                        )?;
+                        require(
+                            values.len() <= 64
+                                && values
+                                    .iter()
+                                    .all(|(k, v)| k.len() <= 64 && v.len() <= 65_536),
+                            "content.values",
+                            "exceeds its limits",
+                        )?;
                     }
                     EmailContent::Template { template_id, .. } => {
                         validate_reference("content.template_id", template_id)?;
@@ -138,7 +171,7 @@ impl TryFrom<SendRequest> for ValidatedSubmission {
                 validate_text("body", body, 1_600)?;
             }
         }
-        Ok(Self(request))
+        Ok(Self(request, None))
     }
 }
 
@@ -322,7 +355,7 @@ impl fmt::Display for ValidationError {
 
 impl std::error::Error for ValidationError {}
 
-fn validate_reference(field: &'static str, value: &str) -> Result<(), ValidationError> {
+pub(crate) fn validate_reference(field: &'static str, value: &str) -> Result<(), ValidationError> {
     require(
         REFERENCE.is_match(value),
         field,

@@ -1,50 +1,23 @@
-# Relay360 product design
+# Relay360 product scope
 
-Status: proposed baseline
+Relay360 serves the owner's applications, including Agent360 and Op360. Its normal job is to accept internal application email requests, queue them durably and submit them through owned Postfix/SMTP without a per-email API provider dependency.
 
-## 1. Product definition
+## Current email path
 
-Relay360 gives developers one versioned API to send transactional email, promotional email, WhatsApp messages, and SMS, and to check what happened to each send. It owns the submission contract, message IDs, delivery history, and send policies. Connected providers submit messages to the destination networks and report delivery outcomes.
+- Authenticated tenant-scoped message submission and status lookup, safe idempotent receipts and the typed Rust SDK.
+- Durable PostgreSQL queue with an in-process dispatcher, policy rechecks and conservative handling of uncertain provider acceptance.
+- Transactional plain-text and HTML SMTP email; the local Compose setup proves real Postfix mailbox delivery with fixture addresses.
+- Existing Relay360 console for composition and lookup; caller keys remain in tab memory.
+- Simulation remains a safe default and does not deliver recipient mail. Public-domain/OVH delivery is a separate operator deployment task.
 
-## 2. Users and developer workflow
+SMTP currently does not render provider templates or implement promotional unsubscribe handling. Existing email template/promotional mappings and SendGrid code are legacy explicit policy choices; they are not the normal SMTP setup.
 
-| User | Primary job | Product surface |
-| --- | --- | --- |
-| Application developer | Send a message, safely retry a request, and check delivery status | HTTP API and SDK |
-| Platform operator | Configure providers, run the API and worker, and resolve uncertain or failed deliveries | Deployment configuration and operational logs |
-| Tenant administrator | Manage approved senders and provider connections, and control promotional sends | Sender, integration, and policy configuration |
+## Retained phone options
 
-The developer configures a sender, submits a channel-specific payload with an idempotency key, and uses the returned message ID to check delivery status. Each submission targets one recipient on one channel. Developers can call the API layer directly over HTTP or use the Rust SDK layer. Both use the same submission and tracking endpoints.
+SMS/Twilio and WhatsApp/Gupshup code remain intact, behind independent operator opt-ins. Both default off at API admission, runtime and gateway boundaries. Disabled channels need no provider credentials and have no compose controls in the default console. Relay360 is not being developed as a WhatsApp template platform. Our applications may choose direct external providers outside Relay360 instead.
 
-## 3. Deployment and ownership
+Existing sender policies, receipts and historical channel data remain stored. Migration 2 holds pre-upgrade phone jobs even after enablement. Phone work accepted under explicit opt-in becomes Suppressed if its gate is later disabled. Enabling a flag never bulk-releases historical work; see [delivery rules](DELIVERY.md#phone-channels-default-off).
 
-| Mode | Operator | Delivery infrastructure |
-| --- | --- | --- |
-| Local development | Developer | Local PostgreSQL integration environment and a deterministic provider fixture |
-| Self-hosted | Customer | Customer-operated API, worker, database, and provider credentials |
-| Managed | Relay360 | Proposed hosted operation of the same API and worker with tenant-scoped integrations |
+## Limits and planned work
 
-Use the same HTTP contract across deployments. Start with bring-your-own provider credentials and keep provider configuration and credentials on the server. Managed billing, provider account ownership, and commercial packaging are open decisions.
-
-## 4. Capability scope
-
-| Capability | Initial experience |
-| --- | --- |
-| Transactional email | Send from a verified sender with a subject and rendered body or template. |
-| Promotional email | Send with recorded consent, include an unsubscribe mechanism, and check suppressions before dispatch. |
-| WhatsApp | Send a configured template with parameters to a phone number. |
-| SMS | Send a text body from a configured sender to a phone number. |
-| Delivery tracking | Return a durable message ID on acceptance and update status using normalized provider outcomes. |
-| Rust SDK | Ship `relay360-sdk` as the first public client, with typed message submissions, delivery status, and API errors. |
-
-Campaign management, bulk submission, scheduled sends, automatic provider failover, and customer-facing event webhooks are follow-on capabilities.
-
-## 5. Delivery sequence and acceptance
-
-| Milestone | Acceptance |
-| --- | --- |
-| Transactional email and Rust SDK | Submit through the Rust SDK, receive a durable ID, restart the worker without losing accepted work, and retrieve a provider-confirmed outcome through the same SDK. Reusing an idempotency key with the same request creates one message. |
-| Promotional email | Send through the Rust SDK and verify that an unsubscribe recorded while a message is queued prevents dispatch. |
-| WhatsApp and SMS | Demonstrate one provider per channel through the same API. Verify valid callbacks, duplicate callbacks, and an uncertain submission outcome for each integration. |
-
-The [architecture](architecture.md) defines package boundaries and recovery behavior. The public HTTP contract belongs in `packages/core/openapi/v1.yaml`, with the runnable API in `apps/api`.
+A separate worker process, verified delivery callbacks and automatic reconciliation remain planned. Submitted means server/provider acceptance, not public mailbox delivery. No public delivery, external deployment or paid account provisioning is performed by the local fixture setup.
