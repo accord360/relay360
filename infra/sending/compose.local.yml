@@ -1,0 +1,15 @@
+# Explicit development overlay: same API/queue/SMTP adapter, captured local mail.
+services:
+  sending-api:
+    environment:
+      RELAY360_SENDING_ENVIRONMENT: local
+      SENDING_SMTP_HOST: capture
+      SENDING_SMTP_PORT: '1025'
+      SENDING_SMTP_TLS: none
+    ports: ['127.0.0.1:${SENDING_API_PORT:-8109}:8080']
+    depends_on:
+      capture: {condition: service_started}
+  capture:
+    image: axllent/mailpit:v1.27.8
+    restart: unless-stopped
+    ports: ['127.0.0.1:${SENDING_CAPTURE_PORT:-8125}:8025']

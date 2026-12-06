@@ -18,7 +18,7 @@ Open `http://localhost:3000`, choose **Sign in or create an account**, verify em
 
 The default Compose configuration without the SaaS overlay serves the public landing page, but cannot open a dashboard until customer authentication is configured. All dashboard pages live below `/dashboard`; direct requests and refreshes require a valid session before HTML is served. Anonymous protected/unknown frontend URLs redirect to `/`; authenticated unavailable URLs redirect to `/dashboard`. Valid legacy dashboard paths redirect to their authenticated replacements. API, assets and authentication callbacks retain their own handling.
 
-The default capture configuration cannot send external mail. `local_dev` signing and `local_fixture` SMTP are development-only. The hosted identity service shares the capture container's network namespace because Auth360 restricts plaintext fixture SMTP to loopback. Production must replace this with independent authenticated TLS SMTP, independent durable identity credentials and production signing custody.
+The default capture configuration cannot send external mail. `local_dev` signing and `local_fixture` SMTP are development-only. The hosted identity service shares the capture container's network namespace because Auth360 restricts plaintext fixture SMTP to loopback. For the Relay360-backed production path, use the independent sending API and its authenticated TLS SMTP as described in AUTH360_EMAIL.md, plus durable identity credentials and production signing custody. The existing identity Compose remains the direct-capture compatibility setup; the new sending integration uses the explicit Relay360 transport in the Auth360 feature configuration.
 
 ## Sessions and backend trust
 
@@ -55,7 +55,7 @@ Ownership does not create provider credentials or attest SPF/DKIM configuration.
 
 ## Production checklist
 
-Provision public HTTPS origins and a dedicated Auth360 deployment/database/directory/client. Keep Auth360's SMTP transport independent of Relay360; configure TLS credentials and production signing custody. Register the exact `/auth/callback` URL, code grant, PKCE S256, `client_secret_basic`, verified directory membership, and `openid profile email` scopes. Disable machine/client-credentials admission for this client. Supply independent random gateway and OIDC client secrets through deployment secret management. Configure persistent PostgreSQL, private API networking, DNS/provider records, approved sender policy and service health monitoring. The local Compose initializer/configurer is development-only.
+Provision public HTTPS origins and a dedicated Auth360 deployment/database/directory/client. Route the new Auth360 mail configuration through the independent Relay360 sending API, which authenticates its service key without calling Auth360 or the dashboard. Configure authenticated TLS SMTP on that sender and production signing custody on identity. Existing explicit direct-SMTP deployments remain compatible; see AUTH360_EMAIL.md. Register the exact `/auth/callback` URL, code grant, PKCE S256, `client_secret_basic`, verified directory membership, and `openid profile email` scopes. Disable machine/client-credentials admission for this client. Supply independent random gateway and OIDC client secrets through deployment secret management. Configure persistent PostgreSQL, private API networking, DNS/provider records, approved sender policy and service health monitoring. The local Compose initializer/configurer is development-only.
 
 Delivery history and bounce handling remain follow-on work. Marketing/campaign automation, billing and external deployment are outside this implementation.
 
@@ -79,3 +79,5 @@ For dashboard packaging checks without touching project services, run `python3 s
 ## Running-stack verification
 
 `python3 scripts/verify_local_saas.py` exercises the configured local Compose stack using fresh browser contexts and captured `.test` verification mail. It checks actual hosted signup/sign-in, onboarding, workspace template saving without a key, local save/reopen, unsaved preview/request tabs, protected/legacy/unknown routes, tenant denial, unauthenticated sending denial, appearance and sign-out. It creates fixture accounts/workspaces in the local databases and never touches existing browser tabs.
+
+See [standalone Auth360 email delivery](AUTH360_EMAIL.md) for the independent Docker sending API, local capture and strict deployment configuration. It has no dashboard or Auth360 authentication dependency.

@@ -121,3 +121,5 @@ Both profiles run the same internal email stack. Root `RELAY360_ENABLE_SMS` and 
 ## Customer sign-in dashboard
 
 The public home page is `/`; dashboard pages under `/dashboard` require a customer session. To run the dedicated local Auth360 identity stack and enable it on `http://localhost:3000`, use `python3 scripts/start_local_saas.py --origin http://localhost:3000`. This preserves Relay360 data volumes and reloads only API/web after identity is ready. See [customer setup](SAAS.md) for private state, captured verification mail, role-based templates without sending keys, route behavior and verification. The default stack without identity configuration serves the home page only.
+
+See [standalone Auth360 email delivery](AUTH360_EMAIL.md) for the independent Docker sending API, local capture and strict deployment configuration. It has no dashboard or Auth360 authentication dependency.

@@ -491,3 +491,6 @@ vite.config.ts.timestamp-*
 /apps/web/playwright-report/
 /apps/web/test-results/
 /infra/identity/.local/
+
+# Private standalone sending credentials
+infra/sending/.local/

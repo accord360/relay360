@@ -66,3 +66,5 @@ Relay360 serves our own applications, including Agent360 and Op360, with owned P
 Reusable transactional email templates: see [template editor and API usage](docs/EMAIL_TEMPLATES.md).
 
 Customer sign-in, shared workspaces and domain setup: [SaaS guide](docs/SAAS.md). Customer authentication is opt-in and uses an independent Auth360 deployment.
+
+See [standalone Auth360 email delivery](docs/AUTH360_EMAIL.md) for the independent Docker sending API, local capture and strict deployment configuration. It has no dashboard or Auth360 authentication dependency.

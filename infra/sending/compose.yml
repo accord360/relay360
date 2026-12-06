@@ -1,0 +1,59 @@
+# Sending only: no web, hosted identity, or authentication dependency.
+name: relay360-sending
+services:
+  sending-db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: relay360
+      POSTGRES_DB: relay360
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    secrets: [postgres-password]
+    volumes: [sending-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U relay360 -d relay360']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  sending-api:
+    image: ${SENDING_IMAGE:-relay360-sending-api:local}
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      target: sending
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 25s
+    security_opt: [no-new-privileges:true]
+    environment:
+      RELAY360_SENDING_ENVIRONMENT: production
+      RELAY360_API_KEY_FILE: /run/secrets/service-key
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+      SMTP_AUTH_USERNAME_FILE: /run/secrets/smtp-username
+      SMTP_AUTH_PASSWORD_FILE: /run/secrets/smtp-password
+      SENDING_SMTP_HOST: ${SENDING_SMTP_HOST:?Set the authenticated SMTP hostname}
+      SENDING_SMTP_PORT: ${SENDING_SMTP_PORT:?Set the SMTP port}
+      SENDING_SMTP_TLS: ${SENDING_SMTP_TLS:?Use starttls or implicit}
+      SENDING_FROM: ${SENDING_FROM:?Set the exact verified sender mailbox}
+      SENDING_VERIFIED_DOMAIN: ${SENDING_VERIFIED_DOMAIN:?Set its verified domain}
+      SENDING_SENDER_VERIFIED: ${SENDING_SENDER_VERIFIED:?Explicit operator verification required}
+    secrets: [service-key, postgres-password, smtp-username, smtp-password]
+    depends_on:
+      sending-db: {condition: service_healthy}
+    expose: ['8080']
+    healthcheck:
+      test: [CMD, python3, /usr/local/lib/relay360-sending.py, --healthcheck]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+secrets:
+  service-key:
+    file: ${SENDING_STATE_DIR:?Set the private absolute state directory}/service-key
+  postgres-password:
+    file: ${SENDING_STATE_DIR:?Set the private absolute state directory}/postgres-password
+  smtp-username:
+    file: ${SENDING_STATE_DIR:?Set the private absolute state directory}/smtp-username
+  smtp-password:
+    file: ${SENDING_STATE_DIR:?Set the private absolute state directory}/smtp-password
+volumes:
+  sending-data:

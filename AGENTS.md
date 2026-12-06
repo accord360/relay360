@@ -41,3 +41,7 @@ cargo test --workspace --locked
 ```
 
 Keep `Cargo.lock` in sync with dependency changes. OpenSpec checks validate change artifacts and complement the build and test checks.
+
+## Independent identity email delivery
+
+`infra/sending/compose.yml` runs only the durable sending API/dispatcher and PostgreSQL. The explicit local overlay adds capture SMTP; deployment requires private file secrets and authenticated TLS SMTP with an operator-verified exact sender. Keep service-key authentication independent of Auth360/OIDC/dashboard. See docs/AUTH360_EMAIL.md for acceptance/retry semantics and isolated verification; never turn acceptance into an inbox-delivery claim or silently retry unknown provider outcomes.

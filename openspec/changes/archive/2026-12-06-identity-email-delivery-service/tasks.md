@@ -1,0 +1,4 @@
+- [x] 1. Coordinate the separately owned Auth360 feature transport and consume its binary read-only for stable acceptance/retry verification; preserve the API contract and SMTP compatibility.
+- [x] 2. Add independent durable sending-only local/deployment Compose with strict production preflight and secret files.
+- [x] 3. Verify actual Docker API/signup/recovery capture, duplicate retry, key isolation and operation without identity/dashboard.
+- [x] 4. Run relevant checks and document setup, delivery states, rollout, production smoke prerequisites and results.

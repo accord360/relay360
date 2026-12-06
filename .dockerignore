@@ -14,3 +14,5 @@ apps/web/dist
 apps/web/test-results
 apps/web/playwright-report
 **/__pycache__
+
+infra/sending/.local
