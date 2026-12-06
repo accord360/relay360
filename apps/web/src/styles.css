@@ -909,15 +909,35 @@ dd code {
   overflow-wrap: anywhere;
 }
 
-.template-tabs {
-  display: flex;
-  gap: 8px;
-  padding: 20px 24px 0;
+.workspace-settings {
+  display: grid;
+  gap: var(--a360-space-5, 1.5rem);
 }
-.template-tabs [role="tab"]:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
+.workspace-settings .a360-card {
+  padding: 1.5rem;
+  min-width: 0;
 }
-.template-editor [role="tabpanel"][hidden] {
-  display: none;
+.workspace-settings form {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0;
+  max-width: 46rem;
+}
+.workspace-settings pre,
+.workspace-secret {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.workspace-settings h2 {
+  margin-top: 0;
+}
+.email-brand-preview {
+  padding: 1rem 0;
+}
+.email-brand-preview img {
+  max-height: 80px;
+  object-fit: contain;
+}
+.email-brand-footer {
+  white-space: pre-wrap;
 }

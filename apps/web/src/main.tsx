@@ -39,7 +39,6 @@ import {
   Mail,
   Menu,
   MessageCircle,
-  Moon,
   Plus,
   Radio,
   RefreshCw,
@@ -47,7 +46,6 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
-  Sun,
   Unplug,
   X,
 } from "lucide-react";
@@ -63,6 +61,7 @@ import {
 } from "./api";
 import {
   ThemeRoot,
+  ThemeSwitcher,
   ConsoleShell,
   NavItem,
   NavGroup,
@@ -78,6 +77,7 @@ import {
 } from "@accord360/ui";
 import "@accord360/ui/theme.css";
 import "./styles.css";
+import { CustomerProvider, useCustomer, WorkspaceSettings } from "./customer";
 import { TemplateEditor } from "./templates";
 
 const queryClient = new QueryClient({
@@ -88,6 +88,7 @@ const queryClient = new QueryClient({
 });
 type Session = {
   key: string;
+  canWrite: boolean;
   epoch: number;
   setKey: (key: string) => void;
   mode: string;
@@ -258,7 +259,14 @@ function Shell() {
   const requests = useRef(new AbortController());
   const [epoch, setEpoch] = useState(0);
   const [connectionOpen, setConnectionOpen] = useState(false);
-  const [dark, setDark] = useState(false);
+  const customer = useCustomer();
+  useEffect(() => {
+    setKey(
+      customer.session.authenticated && customer.session.workspace
+        ? "__dashboard__"
+        : "",
+    );
+  }, [customer.session.authenticated, customer.session.workspace]);
   const modeQuery = useQuery({
     queryKey: ["configuration"],
     queryFn: async () => {
@@ -292,9 +300,9 @@ function Shell() {
   const navigation = (
     <>
       <div className="relay-context">
-        <span className="eyebrow">API WORKSPACE</span>
+        <span className="eyebrow">WORKSPACE</span>
         <strong>
-          <Layers size={15} /> Local stack
+          <Layers size={15} /> {customer.detail?.name || "Draft studio"}
         </strong>
         <small>One API. Every message.</small>
       </div>
@@ -313,6 +321,9 @@ function Shell() {
           Email templates
         </NavLink>
       </NavGroup>
+      <NavLink to="/settings" icon={<ShieldCheck size={17} />}>
+        Workspace settings
+      </NavLink>
       <NavGroup label="Resources">
         <NavLink to="/guide" icon={<BookOpen size={17} />}>
           API guide
@@ -325,23 +336,33 @@ function Shell() {
       <div className="relay-key-note">
         <ShieldCheck size={18} />
         <div>
-          <strong>Keys stay with you</strong>
-          <p>API access is held only for this tab.</p>
+          <strong>
+            {customer.session.authenticated
+              ? "Workspace access"
+              : "Keys stay with you"}
+          </strong>
+          <p>
+            {customer.session.authenticated
+              ? `${customer.session.email} · ${customer.detail?.role || "Onboarding"}`
+              : "API access is held only for this tab."}
+          </p>
         </div>
       </div>
-      <Button
-        variant="ghost"
-        className="relay-connection"
-        onClick={() => (key ? setKey("") : setConnectionOpen(true))}
-      >
-        {key ? <Unplug size={18} /> : <KeyRound size={18} />}
-        <span>
-          {key ? "Disconnect API" : "Connect API"}
-          <small>
-            {key ? "Clear key and session data" : "Use your Relay360 API key"}
-          </small>
-        </span>
-      </Button>
+      {!customer.session.authenticated && (
+        <Button
+          variant="ghost"
+          className="relay-connection"
+          onClick={() => (key ? setKey("") : setConnectionOpen(true))}
+        >
+          {key ? <Unplug size={18} /> : <KeyRound size={18} />}
+          <span>
+            {key ? "Disconnect API" : "Connect API"}
+            <small>
+              {key ? "Clear key and session data" : "Use your Relay360 API key"}
+            </small>
+          </span>
+        </Button>
+      )}
     </>
   );
   const actions = (
@@ -359,28 +380,44 @@ function Shell() {
               ? "Live dispatch"
               : "Mode not declared"}
       </StatusBadge>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-        onClick={() => setDark(!dark)}
-      >
-        {dark ? <Sun size={17} /> : <Moon size={17} />}
-      </Button>
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => setConnectionOpen(true)}
-      >
-        {key ? <CheckCircle2 size={15} /> : <KeyRound size={15} />}
-        <span>{key ? "API connected" : "Connect API"}</span>
-      </Button>
+      <ThemeSwitcher label="Appearance" />
+      {customer.session.authenticated ? (
+        <Button
+          variant="ghost"
+          onClick={async () => {
+            await fetch("/auth/logout", {
+              method: "POST",
+              credentials: "same-origin",
+            });
+            await customer.refresh();
+          }}
+        >
+          Sign out
+        </Button>
+      ) : customer.session.enabled ? (
+        <a href="/auth/login">Sign in</a>
+      ) : null}
+      {customer.session.authenticated ? (
+        <Link to="/settings">
+          {customer.detail?.name || "Choose workspace"}
+        </Link>
+      ) : (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => setConnectionOpen(true)}
+        >
+          {key ? <CheckCircle2 size={15} /> : <KeyRound size={15} />}
+          <span>{key ? "API connected" : "Connect API"}</span>
+        </Button>
+      )}
     </>
   );
   return (
     <SessionContext.Provider
       value={{
         key,
+        canWrite: customer.detail?.role !== "viewer",
         epoch,
         setKey,
         mode,
@@ -389,7 +426,11 @@ function Shell() {
         openConnection: () => setConnectionOpen(true),
       }}
     >
-      <ThemeRoot theme={dark ? "dark" : "light"} className="relay-app">
+      <ThemeRoot
+        defaultTheme="system"
+        storageKey="relay360-theme"
+        className="relay-app"
+      >
         <ConsoleShell
           brand={
             <Link to="/" className="relay-brand">
@@ -411,7 +452,12 @@ function Shell() {
           sidebarFooter={sidebarFooter}
         >
           <div className="relay-content" key={epoch}>
-            <Outlet />
+            {customer.error && <p role="alert">{customer.error}</p>}
+            {customer.session.authenticated && !customer.session.workspace ? (
+              <WorkspaceSettings />
+            ) : (
+              <Outlet />
+            )}
           </div>
           <footer className="relay-footer">
             <span>Relay360 developer console</span>
@@ -995,7 +1041,7 @@ function Compose() {
                   type="button"
                   variant="secondary"
                   onClick={reset}
-                  disabled={mutation.isPending}
+                  disabled={mutation.isPending || !session.canWrite}
                 >
                   <Plus size={15} />
                   New message
@@ -1005,7 +1051,7 @@ function Compose() {
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={mutation.isPending}
+                  disabled={mutation.isPending || !session.canWrite}
                 >
                   {mutation.isPending
                     ? "Submitting…"
@@ -1367,9 +1413,9 @@ function Guide() {
       <div className="notice subtle">
         <CircleHelp size={19} />
         <p>
-          The current API does not expose accounts, templates/sender discovery,
-          message lists, usage metrics or billing. Provider callbacks and
-          automatic reconciliation are not implemented.
+          Workspace settings provide team access, branding, domains and API
+          keys. Message lists, usage metrics and billing remain unavailable.
+          Provider callbacks and automatic reconciliation are not implemented.
         </p>
       </div>
     </>
@@ -1409,16 +1455,26 @@ const templatesRoute = createRoute({
 });
 function Templates() {
   const session = useSession();
+  const customer = useCustomer();
   return (
     <TemplateEditor
       key={session.epoch}
+      branding={customer.detail?.branding}
+      draftScope={customer.session.workspace || "local"}
+      canSave={customer.detail?.role !== "viewer"}
       apiKey={session.key}
       signal={session.signal}
     />
   );
 }
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: WorkspaceSettings,
+});
 const router = createRouter({
   routeTree: rootRoute.addChildren([
+    settingsRoute,
     composeRoute,
     lookupRoute,
     guideRoute,
@@ -1435,7 +1491,9 @@ declare module "@tanstack/react-router" {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <CustomerProvider>
+        <RouterProvider router={router} />
+      </CustomerProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

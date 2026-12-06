@@ -216,7 +216,7 @@ test("mobile navigation, dark theme and form layout remain usable without overfl
   await expect(
     page.getByRole("heading", { name: "A clear path for every message" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.getByRole("combobox", { name: "Appearance" }).selectOption("dark");
   await expect(page.locator('[data-accord-theme="dark"]')).toBeVisible();
   expect(
     await page.evaluate(

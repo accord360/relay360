@@ -8,7 +8,7 @@
 - [x] 2.1 Add branding and authoritative DNS ownership verification, live sender gates and regression tests with DNS/operator documentation.
 
 ## 3. Customer dashboard and deployment setup
-- [ ] 3.1 Add onboarding, workspace selection, settings, member/key/domain workflows and branded unsaved preview; consume shared Accord360 themes/tabs and verify browser workflows.
+- [x] 3.1 Add onboarding, workspace selection, settings, member/key/domain workflows and branded unsaved preview; consume shared Accord360 themes/tabs and verify browser workflows.
 - [ ] 3.2 Add independent Auth360 Compose configuration and setup instructions; verify isolated local sign-in without live delivery.
 
 ## 4. Integration verification

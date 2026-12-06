@@ -56,10 +56,10 @@ export async function api<T>(
     response = await fetch(`/api/v1/messages${path}`, {
       method: options.payload ? "POST" : "GET",
       cache: "no-store",
-      credentials: "omit",
+      credentials: "same-origin",
       signal: options.signal ?? AbortSignal.timeout(30000),
       headers: {
-        Authorization: `Bearer ${key}`,
+        ...(key === "__dashboard__" ? {} : { Authorization: `Bearer ${key}` }),
         ...(options.payload
           ? {
               "Content-Type": "application/json",
