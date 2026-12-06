@@ -1,0 +1,138 @@
+name: CD
+
+# Manual publication only. Infra owns review, Argo CD registration and activation.
+on:
+  workflow_dispatch:
+    inputs:
+      include_dashboard:
+        description: Also publish the normal API and dashboard web images
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay360-ghcr-release
+  cancel-in-progress: false
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      components: ${{ steps.source.outputs.components }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require a manual release of canonical main
+        id: source
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          INCLUDE_DASHBOARD: ${{ inputs.include_dashboard }}
+        shell: python
+        run: |
+          import json, os, re, runpy, subprocess
+          assert os.environ['EVENT'] == 'workflow_dispatch'
+          assert os.environ['REF'] == 'refs/heads/main', 'Release only reviewed main'
+          assert os.environ['REPOSITORY'] == 'accord360/relay360'
+          commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          assert re.fullmatch('[0-9a-f]{40}', commit) and commit == os.environ['SOURCE_COMMIT']
+          rows = runpy.run_path('scripts/release_images.py')['components'](os.environ['INCLUDE_DASHBOARD'] == 'true')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('commit=' + commit + '\n')
+              output.write('components=' + json.dumps(rows) + '\n')
+
+  validate:
+    needs: source
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  publish:
+    needs: [source, validate]
+    environment: ghcr-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.source.outputs.components) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        id: build
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ matrix.image }}:sha-${{ needs.source.outputs.commit }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/accord360/relay360
+            org.opencontainers.image.revision=${{ needs.source.outputs.commit }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=relay360-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=relay360-${{ matrix.name }}
+      - name: Record immutable image pin
+        env:
+          COMPONENT: ${{ matrix.name }}
+          IMAGE: ${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: python3 scripts/release_images.py pin --component "$COMPONENT" --image "$IMAGE" --digest "$DIGEST" --output pin.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: relay360-pin-${{ matrix.name }}
+          path: pin.json
+          if-no-files-found: error
+
+  release:
+    needs: [source, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: relay360-pin-*
+          path: pins
+      - name: Assemble Infra handoff and job summary
+        env:
+          SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
+          INCLUDE_DASHBOARD: ${{ inputs.include_dashboard }}
+        run: |
+          args=()
+          if [ "$INCLUDE_DASHBOARD" = true ]; then args+=(--include-dashboard); fi
+          python3 scripts/release_images.py release --commit "$SOURCE_COMMIT" --pins pins --output release "${args[@]}"
+          cat release/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: relay360-release
+          path: |
+            release/release.json
+            release/source.json
+            release/summary.md
+          if-no-files-found: error
