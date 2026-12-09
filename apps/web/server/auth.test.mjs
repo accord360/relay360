@@ -89,14 +89,17 @@ test("ID tokens require signature, issuer, audience, nonce, expiry and verified 
     ),
   );
 });
-function request(path, { method = "GET", cookie, origin, payload } = {}) {
+function request(
+  path,
+  { method = "GET", cookie, origin, payload, host = "localhost:3998" } = {},
+) {
   const req = Readable.from(
     payload === undefined ? [] : [Buffer.from(JSON.stringify(payload))],
   );
   req.url = path;
   req.method = method;
   req.headers = {
-    host: "localhost:3998",
+    host,
     ...(cookie ? { cookie } : {}),
     ...(origin ? { origin } : {}),
   };
@@ -120,7 +123,9 @@ async function call(auth, path, opts) {
   await auth.handle(request(path, opts), res);
   return { status, headers, body: text ? JSON.parse(text) : null };
 }
-function fixture() {
+function fixture(overrides = {}) {
+  const cfg = { ...config, ...overrides };
+  const identity = { ...claims, iss: cfg.issuer, aud: cfg.clientId };
   let state,
     nonce,
     pkce,
@@ -131,53 +136,53 @@ function fixture() {
     const response = (v) => new Response(JSON.stringify(v), { status: 200 });
     if (path.endsWith("/.well-known/openid-configuration"))
       return response({
-        issuer: config.issuer,
-        authorization_endpoint: config.issuer + "/oauth/authorize",
-        token_endpoint: config.issuer + "/oauth/token",
-        jwks_uri: config.issuer + "/jwks",
-        introspection_endpoint: config.issuer + "/oauth/introspect",
-        userinfo_endpoint: config.issuer + "/oidc/userinfo",
+        issuer: cfg.issuer,
+        authorization_endpoint: cfg.issuer + "/oauth/authorize",
+        token_endpoint: cfg.issuer + "/oauth/token",
+        jwks_uri: cfg.issuer + "/jwks",
+        introspection_endpoint: cfg.issuer + "/oauth/introspect",
+        userinfo_endpoint: cfg.issuer + "/oidc/userinfo",
       });
     if (path.endsWith("/oauth/token")) {
       issued++;
       assert.equal(
         options.body.get("redirect_uri"),
-        config.origin + "/auth/callback",
+        cfg.origin + "/auth/callback",
       );
       assert.ok(options.body.get("code_verifier"));
       return response({
         token_type: "Bearer",
         access_token: "access-only-on-server",
         expires_in: 600,
-        id_token: token({ ...claims, nonce }),
+        id_token: token({ ...identity, nonce }),
       });
     }
     if (path.endsWith("/jwks")) return response({ keys: [jwk] });
     if (path.endsWith("/oauth/introspect"))
       return response({
         active,
-        iss: config.issuer,
-        sub: claims.sub,
-        client_id: config.clientId,
+        iss: cfg.issuer,
+        sub: identity.sub,
+        client_id: cfg.clientId,
         scope: "openid profile email",
       });
     if (path.endsWith("/oidc/userinfo"))
       return response({
-        sub: claims.sub,
-        email: claims.email,
+        sub: identity.sub,
+        email: identity.email,
         email_verified: true,
       });
     if (path === "/dashboard/me") {
-      assert.equal(options.headers["x-relay-subject"], claims.sub);
+      assert.equal(options.headers["x-relay-subject"], identity.sub);
       return response({
         user_id: "user-one",
-        email: claims.email,
+        email: identity.email,
         workspaces: [],
       });
     }
     throw Error("unexpected request " + url);
   };
-  const auth = createDashboardAuth(config, { fetch: fetcher });
+  const auth = createDashboardAuth(cfg, { fetch: fetcher });
   return {
     auth,
     setActive: (v) => (active = v),
@@ -185,7 +190,9 @@ function fixture() {
       return issued;
     },
     start: async () => {
-      const login = await call(auth, "/auth/login");
+      const login = await call(auth, "/auth/login", {
+        host: new URL(cfg.origin).host,
+      });
       const redirect = new URL(login.headers.location);
       state = redirect.searchParams.get("state");
       nonce = redirect.searchParams.get("nonce");
@@ -250,7 +257,7 @@ test("code transaction requires browser binding, is one-use and issues an opaque
   response = await call(f.auth, "/auth/session", { cookie: browserCookie });
   assert.equal(response.body.authenticated, false);
 });
-test("disabled sign-in preserves anonymous draft access and production refuses HTTP", async () => {
+test("disabled sign-in exposes no customer session and production refuses HTTP", async () => {
   const auth = createDashboardAuth({ issuer: null });
   assert.deepEqual((await call(auth, "/auth/session")).body, {
     enabled: false,
@@ -337,5 +344,60 @@ test("domain verification discovers authority, rejects private servers and requi
       query,
     }),
     false,
+  );
+});
+
+test("distinct production dashboard client keeps HTTPS callback, host-only cookies and local logout", async () => {
+  const origin = "https://relay.fixture.example.test";
+  const issuer =
+    "https://identity.fixture.example.test/directories/shared-fixture";
+  const host = new URL(origin).host;
+  const f = fixture({
+    origin,
+    issuer,
+    clientId: "relay-distinct-fixture",
+    local: false,
+  });
+  const login = await f.start();
+  assert.match(login.cookie, /^__Host-relay360-login=/);
+  const response = await call(
+    f.auth,
+    "/auth/callback?state=" + login.state + "&code=fixture",
+    { host, cookie: login.cookie },
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.location, "/dashboard");
+  const cookie = response.headers["set-cookie"];
+  assert.match(cookie, /^__Host-relay360-session=/);
+  assert.match(cookie, /; Secure/);
+  assert.match(cookie, /; Path=\//);
+  assert.ok(!cookie.includes("Domain="));
+  assert.ok(!cookie.includes("access-only-on-server"));
+  const browserCookie = cookie.split(";")[0];
+  assert.equal(
+    (await call(f.auth, "/auth/session", { host, cookie: browserCookie })).body
+      .authenticated,
+    true,
+  );
+  const loggedOut = await call(f.auth, "/auth/logout", {
+    host,
+    cookie: browserCookie,
+    origin,
+    method: "POST",
+  });
+  assert.equal(loggedOut.status, 200);
+  assert.match(loggedOut.headers["set-cookie"], /Max-Age=0; Secure/);
+  assert.equal(
+    (await call(f.auth, "/auth/session", { host, cookie: browserCookie })).body
+      .authenticated,
+    false,
+  );
+  assert.throws(() =>
+    validateIdToken(
+      token({ ...claims, iss: issuer, aud: "platform-fixture" }),
+      { keys: [jwk] },
+      { issuer, clientId: "relay-distinct-fixture" },
+      "nonce",
+    ),
   );
 });

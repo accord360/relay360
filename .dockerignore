@@ -17,3 +17,4 @@ apps/web/playwright-report
 **/__pycache__
 
 infra/sending/.local
+infra/dashboard/.local

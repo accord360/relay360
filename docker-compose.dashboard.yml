@@ -1,0 +1,11 @@
+# Shared/remote Customer Identity. Use with the base file, never the local SaaS overlay.
+# All identifiers/secrets come from explicitly prepared private files; no login-host issuer guess.
+services:
+  api:
+    env_file:
+      - path: ${RELAY360_DASHBOARD_API_ENV_FILE:?Provide prepared private relay-api.env}
+        format: raw
+  web:
+    env_file:
+      - path: ${RELAY360_DASHBOARD_WEB_ENV_FILE:?Provide prepared private relay-web.env}
+        format: raw

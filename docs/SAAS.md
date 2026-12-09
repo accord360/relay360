@@ -1,6 +1,6 @@
 # Customer workspaces
 
-Relay360 can act as a relying party of a **dedicated Auth360 Customer Identity installation**. It does not manage passwords. Hosted Auth360 sign-in supplies signup, email verification and recovery. Customer identities appear in the `Relay360 customers` directory. Relay360 maps `(issuer, subject)` to a local user; an email match never merges identities.
+Relay360 can act as a relying party of Auth360 Customer Identity. The common production login host selected for both platforms is **https://auth.accord360cloud.com**, with a distinct Relay360 client and a separately confirmed full issuer; see [shared identity preparation](SHARED_IDENTITY.md). The dedicated local installation below remains a test setup. It does not manage passwords. Hosted Auth360 sign-in supplies signup, email verification and recovery. Local test identities appear in the `Relay360 customers` directory; the shared production directory is confirmed by the identity owner. Relay360 maps `(issuer, subject)` to a local user; an email match never merges identities.
 
 ## Local identity setup
 
@@ -55,7 +55,7 @@ Ownership does not create provider credentials or attest SPF/DKIM configuration.
 
 ## Production checklist
 
-Provision public HTTPS origins and a dedicated Auth360 deployment/database/directory/client. Route the new Auth360 mail configuration through the independent Relay360 sending API, which authenticates its service key without calling Auth360 or the dashboard. Configure authenticated TLS SMTP on that sender and production signing custody on identity. Existing explicit direct-SMTP deployments remain compatible; see AUTH360_EMAIL.md. Register the exact `/auth/callback` URL, code grant, PKCE S256, `client_secret_basic`, verified directory membership, and `openid profile email` scopes. Disable machine/client-credentials admission for this client. Supply independent random gateway and OIDC client secrets through deployment secret management. Configure persistent PostgreSQL, private API networking, DNS/provider records, approved sender policy and service health monitoring. The local Compose initializer/configurer is development-only.
+Confirm the public HTTPS origins and the common Customer Identity issuer/directory, then provision a distinct Relay360 dashboard client using the [shared-service preparation guide](SHARED_IDENTITY.md). Route the new Auth360 mail configuration through the independent Relay360 sending API, which authenticates its service key without calling Auth360 or the dashboard. Configure authenticated TLS SMTP on that sender and production signing custody on identity. Existing explicit direct-SMTP deployments remain compatible; see AUTH360_EMAIL.md. Register the exact `/auth/callback` URL, code grant, PKCE S256, `client_secret_basic`, verified directory membership, and `openid profile email` scopes. Disable machine/client-credentials admission for this client. Supply independent random gateway and OIDC client secrets through deployment secret management. Configure persistent PostgreSQL, private API networking, DNS/provider records, approved sender policy and service health monitoring. The local Compose initializer/configurer is development-only.
 
 Delivery history and bounce handling remain follow-on work. Marketing/campaign automation, billing and external deployment are outside this implementation.
 

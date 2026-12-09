@@ -1,0 +1,3 @@
+- [x] 1. Add offline confirmed-discovery registration and private configuration preparation plus the shared-service overlay.
+- [x] 2. Verify rejection cases, exact routes, secure hosted session/logout behavior and configuration-only Compose rendering using fixtures.
+- [x] 3. Document existing support, chosen login host, actual rollout prerequisites and unchanged sending authority; validate the change.
