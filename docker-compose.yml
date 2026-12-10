@@ -69,6 +69,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      secrets: [npmrc]
     init: true
     restart: unless-stopped
     environment:
@@ -125,3 +126,8 @@ volumes:
   relay360-postgres-data:
   smtp-mailbox:
   smtp-queue:
+
+# Package credential is available only to the web build, never service runtime.
+secrets:
+  npmrc:
+    file: ${RELAY360_NPMRC_FILE:-${HOME}/.npmrc}

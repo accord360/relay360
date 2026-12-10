@@ -1758,3 +1758,38 @@ dd code {
     margin-left: 27px;
   }
 }
+
+/* Keep the application-owned language preference usable alongside shared controls. */
+.relay-locale-control {
+  display: inline-block;
+  width: 10rem;
+  max-width: 10rem;
+  min-width: 0;
+}
+.relay-header-actions {
+  flex-wrap: wrap;
+}
+.relay-header-actions > * {
+  flex-shrink: 0;
+}
+.relay-header-actions .relay-mode,
+.relay-header-actions > .a360-button {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .relay-locale-control {
+    width: 9.4rem;
+    max-width: 9.4rem;
+    font-size: 0.75rem;
+  }
+  .relay-header-actions {
+    justify-content: flex-start;
+  }
+  .relay-landing header {
+    flex-wrap: wrap;
+  }
+}
+
+.relay-locale {
+  width: 100%;
+}

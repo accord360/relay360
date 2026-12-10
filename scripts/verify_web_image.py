@@ -1,19 +1,22 @@
 """Build and check dashboard runtime packaging without touching project services."""
 import argparse
 import json
-from pathlib import Path
+import os
 import subprocess
 import time
 import urllib.request
 import uuid
+from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--image',default='relay360-web:saas-runtime-check')
 parser.add_argument('--skip-build',action='store_true')
+parser.add_argument('--npmrc-file',type=Path,default=Path(os.environ.get('RELAY360_NPMRC_FILE',Path.home()/'.npmrc')))
 args=parser.parse_args()
 if not args.skip_build:
-    subprocess.run(['docker','build','-f','apps/web/Dockerfile','-t',args.image,'.'],cwd=ROOT,check=True)
+    secret='id=npm_token,env=NODE_AUTH_TOKEN' if os.environ.get('NODE_AUTH_TOKEN') else 'id=npmrc,src='+str(args.npmrc_file)
+    subprocess.run(['docker','build','--secret',secret,'-f','apps/web/Dockerfile','-t',args.image,'.'],cwd=ROOT,check=True)
 for configured in [False,True]:
     name='relay360-web-runtime-check-'+uuid.uuid4().hex[:10]
     command=['docker','run','-d','--name',name,'-p','127.0.0.1::3000']
@@ -35,6 +38,12 @@ for configured in [False,True]:
         with urllib.request.urlopen(origin+'/auth/session',timeout=2) as response:
             session=json.load(response)
             assert session=={'enabled':configured,'authenticated':False}
+        if configured:
+            # Regular server entry point: stale/missing cookies can be cleared without identity.
+            logout=urllib.request.Request(origin+'/auth/logout',data=b'',method='POST',headers={'Origin':'http://localhost:3000'})
+            with urllib.request.urlopen(logout,timeout=2) as response:
+                assert json.load(response)=={'ok':True}
+                assert 'Max-Age=0' in response.headers['Set-Cookie']
         with urllib.request.urlopen(origin+'/templates',timeout=2) as response:
             assert response.status==200 and response.url==origin+'/' and b'<div id="root">' in response.read()
         # Missing either transitive module would have crashed before these requests.

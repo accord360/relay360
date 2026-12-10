@@ -44,19 +44,27 @@ Customer mode adds hosted signup/sign-in, workspace onboarding/selection, roles,
 
 Source: the separate **Accord360 UI** repository at `/Users/akshaypc/Developer/accord360-ui`. Its gallery and shadcn primitives are owned there. Relay360 has no parallel shadcn setup or shared component/theme source. Its CSS is limited to messaging workflow layout and references the library's tokens.
 
-`package.json` declares `@accord360/ui` as `file:vendor/accord360-ui-0.4.1.tgz`. The tarball is a real built artifact from `accord360-ui/artifacts`, intentionally included as a distribution dependency (not unpacked source). The lockfile pins its integrity. `vendor/provenance.json` records its source/version and SHA-256. A clean `npm ci` and Docker build need only this repository, never an external filesystem import or sibling symlink. Nothing is published automatically.
+`package.json` pins the published private **`@accord360/ui@0.5.0`**, from [the verified release](https://github.com/accord360/accord360-ui/releases/tag/v0.5.0). `apps/web/.npmrc` routes only `@accord360` to `https://npm.pkg.github.com`; other packages use the normal npm registry. The lockfile pins the official package URL and integrity. There is no vendored archive, sibling source alias, or copied shared CSS/control implementation.
 
-To adopt a new library artifact after building/packing it in its owning repository:
+Local authentication belongs in a per-user npm configuration outside this repository. Supply a token with `read:packages` and access to this private package; do not put it in source, root `.env`, shell history, screenshots or logs. A user-level npm config can reference a securely supplied environment variable:
 
-```sh
-npm run update:ui -- /absolute/path/to/accord360-ui/artifacts/accord360-ui-VERSION.tgz
-npm ci
-npm run build
-npm test
-npm run test:e2e -- tests/ui.spec.ts
+```ini
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-The explicit update command copies the package artifact, updates dependency metadata/provenance and regenerates the lock entry. Review those changes together, including version and checksum. Keep reusable styling/component changes in Accord360 UI, then consume a new artifact here. Do not edit `node_modules`, copy shared CSS or add sibling source aliases to Vite.
+From `apps/web`, `npm ci --ignore-scripts --no-audit --no-fund` performs a clean registry install. To adopt another exact published release, use `npm run update:ui -- VERSION`, then review package/lock changes and run build/tests. The updater accepts registry versions only.
+
+GitHub Actions uses the existing organization secret **GH_PACKAGE_READ_WRITE** only for the install step and the web image's BuildKit secret. Its availability to `accord360/relay360` was checked by secret metadata, without reading its value. Fork PR workflows do not receive organization secrets; an authorized workflow must have package access. No package access setting or remote workflow is changed/run by local verification.
+
+Docker web builds require a package-read `npm_token` or private `npmrc` BuildKit secret. Normal Compose mounts your per-user npm login configuration (default `$HOME/.npmrc`, override with `RELAY360_NPMRC_FILE`) only during installation. This file must contain usable npm authentication in the build; if it references a host environment token instead, use the direct environment-secret form below. For a direct image build with a read token securely present in `NODE_AUTH_TOKEN`:
+
+```sh
+docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -f apps/web/Dockerfile -t relay360-web:check .
+```
+
+Alternatively, use `--secret id=npmrc,src="$HOME/.npmrc"` for an existing npm login, or an outside-repository private token file with `--secret id=npm_token,src=/private/path/token`. It is read only during dependency installation; npm auth configuration lives in a tmpfs mount. No token is passed as a build ARG, image ENV, copied file, runtime setting or persistent layer. Lifecycle scripts are disabled during credentialed installs. `npm run build` and later browser steps do not receive the package credential. The final image copies only the compiled dashboard and server.
+
+Existing screens consume shared ConsoleShell/navigation, Button/Card/fields/badges, ThemeRoot/ModeSwitcher and Tabs/TabsList/TabsTrigger/TabsContent. The language picker now uses the published LanguageSwitcher. SharedUIProvider supplies the app's current English/pseudo locale and messages to shared controls and portals; Relay360 retains its existing catalogs, locale persistence, browser IANA time-zone formatting, draft inputs, branding and authorization. No new palette picker is added.
 
 ## Verification
 
@@ -78,3 +86,5 @@ From the repository root, `scripts/verify_saas.py` runs an isolated real Auth360
 The editor tabs are Build, Preview and Request body. Unsaved content drives both rendering tabs. Workspace template save/load requires the appropriate role, never a sending key. Browser-local copies are explicitly device-only and remain behind dashboard sign-in. To verify actual hosted sign-in and the current running Compose dashboard with fresh test accounts/contexts, run `python3 scripts/verify_local_saas.py` from the repository root; verification mail is captured locally.
 
 For the common production Customer Identity service selected at `https://auth.accord360cloud.com`, use [offline shared-identity preparation](../../docs/SHARED_IDENTITY.md) and the separate `docker-compose.dashboard.yml` overlay. Confirm the actual issuer and distinct Relay360 client; do not reuse the local identity network or Auth360 platform client. Nothing is activated by the preparer.
+
+Customer UI locale selection, catalog maintenance and browser IANA time-zone formatting are documented in [Localization](../../docs/LOCALIZATION.md). English remains the default; Pseudo (test) is for coverage/layout verification. `npm test` includes the locale runtime tests and catalog audit; `npm run test:e2e -- tests/i18n.spec.ts` checks the rendered locale and viewer-zone contract.

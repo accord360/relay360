@@ -1,3 +1,4 @@
+import { t, useLocale, formatNumber } from "./i18n";
 import {
   readLibrary,
   saveLocal,
@@ -67,6 +68,7 @@ export function TemplateEditor({
   canSave?: boolean;
   signal: AbortSignal;
 }) {
+  useLocale();
   const [library, setLibrary] = useState<"local" | "workspace">(() => {
     try {
       return workspaceId &&
@@ -302,23 +304,23 @@ export function TemplateEditor({
     <div className="template-editor">
       <div className="workflow-heading">
         <div>
-          <span className="eyebrow">CONTENT LIBRARY</span>
-          <h1>Email templates</h1>
-          <p>Create, preview and manage reusable email content.</p>
+          <span className="eyebrow">{t("CONTENT LIBRARY")}</span>
+          <h1>{t("Email templates")}</h1>
+          <p>{t("Create, preview and manage reusable email content.")}</p>
         </div>
         <Button onClick={() => openDraft(blank)} disabled={busy}>
           <Plus size={16} />
-          New template
+          {t("New template")}
         </Button>
       </div>
       <div className="template-workbench">
         <Card className="template-library">
           <div className="library-heading">
-            <h2>Your templates</h2>
-            <span className="count-label">{items.length}</span>
+            <h2>{t("Your templates")}</h2>
+            <span className="count-label">{formatNumber(items.length)}</span>
           </div>
           {workspaceId && (
-            <FormField label="Template library">
+            <FormField label={t("Template library")}>
               <Select
                 disabled={busy}
                 value={library}
@@ -343,8 +345,10 @@ export function TemplateEditor({
                   }
                 }}
               >
-                <option value="workspace">Workspace · {workspaceName}</option>
-                <option value="local">This browser</option>
+                <option value="workspace">
+                  {t("Workspace · {workspace}", { workspace: workspaceName })}
+                </option>
+                <option value="local">{t("This browser")}</option>
               </Select>
             </FormField>
           )}
@@ -353,13 +357,18 @@ export function TemplateEditor({
             <div>
               <strong>
                 {local
-                  ? "Private to this browser"
-                  : "Shared with your workspace"}
+                  ? t("Private to this browser")
+                  : t("Shared with your workspace")}
               </strong>
               <p>
                 {local
-                  ? "Stored on this device only. Clearing browser data removes local copies."
-                  : `Templates for ${workspaceName}. Your role controls editing.`}
+                  ? t(
+                      "Stored on this device only. Clearing browser data removes local copies.",
+                    )
+                  : t(
+                      "Templates for {workspace}. Your role controls editing.",
+                      { workspace: workspaceName },
+                    )}
               </p>
             </div>
           </div>
@@ -369,27 +378,30 @@ export function TemplateEditor({
             onToggle={(event) => setLibraryExpanded(event.currentTarget.open)}
           >
             <summary>
-              Browse templates <span>{items.length} saved</span>
+              {t("Browse templates ")}
+              <span>
+                {t("{count} saved", { count: formatNumber(items.length) })}
+              </span>
             </summary>
-            <FormField label="Search templates">
+            <FormField label={t("Search templates")}>
               <TextField
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Search by name or subject"
+                placeholder={t("Search by name or subject")}
               />
             </FormField>
             <div
               className="library-list"
-              aria-label="Template list"
+              aria-label={t("Template list")}
               aria-busy={loading}
             >
               {loading ? (
                 <p className="library-empty" role="status">
-                  Loading templates…
+                  {t("Loading templates…")}
                 </p>
               ) : listError ? (
                 <div className="library-empty">
-                  <p role="alert">{listError}</p>
+                  <p role="alert">{t(listError)}</p>
                 </div>
               ) : visibleItems.length ? (
                 visibleItems.map((item) => (
@@ -406,7 +418,7 @@ export function TemplateEditor({
                       <small>{item.subject}</small>
                     </span>
                     <span className="template-format">
-                      {item.format === "html" ? "HTML" : "Text"}
+                      {item.format === "html" ? "HTML" : t("Text")}
                     </span>
                   </button>
                 ))
@@ -414,12 +426,16 @@ export function TemplateEditor({
                 <div className="library-empty">
                   <FileText size={25} />
                   <h3>
-                    {filter ? "No matching templates" : "No templates yet"}
+                    {filter
+                      ? t("No matching templates")
+                      : t("No templates yet")}
                   </h3>
                   <p>
                     {filter
-                      ? "Try another name or subject."
-                      : "Create a reusable template, then find it here whenever you need it."}
+                      ? t("Try another name or subject.")
+                      : t(
+                          "Create a reusable template, then find it here whenever you need it.",
+                        )}
                   </p>
                   {!filter && (
                     <Button
@@ -427,7 +443,7 @@ export function TemplateEditor({
                       size="sm"
                       onClick={() => openDraft(blank)}
                     >
-                      Create a template
+                      {t("Create a template")}
                     </Button>
                   )}
                 </div>
@@ -444,7 +460,7 @@ export function TemplateEditor({
                 }}
               >
                 <RefreshCw size={14} />
-                Refresh library
+                {t("Refresh library")}
               </Button>
             </div>
           </details>
@@ -453,19 +469,19 @@ export function TemplateEditor({
           <div className="editor-toolbar">
             <div>
               <span className="eyebrow">
-                {local ? "BROWSER DRAFT" : "WORKSPACE DRAFT"}
+                {local ? t("BROWSER DRAFT") : t("WORKSPACE DRAFT")}
               </span>
-              <strong>{draft.name || "Untitled template"}</strong>
+              <strong>{draft.name || t("Untitled template")}</strong>
               <span className="draft-state">
                 {saved ? (
                   <>
                     <Check size={13} />
-                    Saved
+                    {t("Saved")}
                   </>
                 ) : local ? (
-                  "Draft autosaved on this device"
+                  t("Draft autosaved on this device")
                 ) : (
-                  "Unsaved changes"
+                  t("Unsaved changes")
                 )}
               </span>
             </div>
@@ -474,23 +490,24 @@ export function TemplateEditor({
               onClick={() => run("save")}
             >
               <Save size={15} />
-              {pendingAction === "save" ? "Saving…" : "Save template"}
+              {pendingAction === "save" ? t("Saving…") : t("Save template")}
             </Button>
           </div>
           {error && (
             <div className="notice danger" role="alert">
-              {error}
+              {t(error)}
             </div>
           )}
           {notice && (
             <div className="notice subtle" role="status">
-              {notice}
+              {t(notice)}
             </div>
           )}
           {!local && !canSave && (
             <div className="notice subtle">
-              Your workspace role is read only. Preview freely, or save a
-              separate copy in this browser.
+              {t(
+                "Your workspace role is read only. Preview freely, or save a separate copy in this browser.",
+              )}
             </div>
           )}
           <Card className="template-canvas">
@@ -501,21 +518,21 @@ export function TemplateEditor({
                 setPreview(null);
               }}
             >
-              <TabsList aria-label="Template editor">
-                <TabsTrigger value="build">Build</TabsTrigger>
-                <TabsTrigger value="preview">Preview</TabsTrigger>
-                <TabsTrigger value="request">Request body</TabsTrigger>
+              <TabsList aria-label={t("Template editor")}>
+                <TabsTrigger value="build">{t("Build")}</TabsTrigger>
+                <TabsTrigger value="preview">{t("Preview")}</TabsTrigger>
+                <TabsTrigger value="request">{t("Request body")}</TabsTrigger>
               </TabsList>
               <TabsContent value="build" forceMount hidden={tab !== "build"}>
                 <div className="template-fields">
-                  <FormField label="Template name">
+                  <FormField label={t("Template name")}>
                     <TextField
                       value={draft.name}
                       onChange={(event) => change({ name: event.target.value })}
                       placeholder="account-confirmation"
                     />
                   </FormField>
-                  <FormField label="Subject">
+                  <FormField label={t("Subject")}>
                     <TextField
                       value={draft.subject}
                       onChange={(event) =>
@@ -523,7 +540,7 @@ export function TemplateEditor({
                       }
                     />
                   </FormField>
-                  <FormField label="Body format">
+                  <FormField label={t("Body format")}>
                     <Select
                       value={draft.format}
                       onChange={(event) =>
@@ -532,22 +549,24 @@ export function TemplateEditor({
                         })
                       }
                     >
-                      <option value="text">Text</option>
+                      <option value="text">{t("Text")}</option>
                       <option value="html">HTML</option>
                     </Select>
                   </FormField>
-                  <FormField label="Template body">
+                  <FormField label={t("Template body")}>
                     <textarea
-                      aria-label="Template body"
+                      aria-label={t("Template body")}
                       rows={10}
                       value={draft.body}
                       onChange={(event) => change({ body: event.target.value })}
                     />
                   </FormField>
                   <p>
-                    Use {"{{name}}"} for text values. In HTML, links use{" "}
-                    {`<a href="{{url:confirmation_link}}">Confirm</a>`}. Other
-                    attribute substitutions are rejected.
+                    {t("Use ")}
+                    {"{{name}}"}
+                    {t("for text values. In HTML, links use")}{" "}
+                    {`<a href="{{url:confirmation_link}}">Confirm</a>`}
+                    {t(". Other attribute substitutions are rejected.")}
                   </p>
                   <div>
                     {local && (
@@ -570,7 +589,7 @@ export function TemplateEditor({
                         }}
                       >
                         <Trash2 size={14} />
-                        Delete local template
+                        {t("Delete local template")}
                       </Button>
                     )}
                   </div>
@@ -582,24 +601,25 @@ export function TemplateEditor({
                 hidden={tab !== "preview"}
               >
                 <div className="template-fields">
-                  <FormField label="Example values (JSON)">
+                  <FormField label={t("Example values (JSON)")}>
                     <textarea
-                      aria-label="Example values (JSON)"
+                      aria-label={t("Example values (JSON)")}
                       rows={5}
                       value={values}
                       onChange={(event) => setValues(event.target.value)}
                     />
                   </FormField>
                   <p>
-                    Changes to example values update the preview automatically.
-                    Your draft is not saved or sent.
+                    {t(
+                      "Changes to example values update the preview automatically. Your draft is not saved or sent.",
+                    )}
                   </p>
                   <div>
                     <Button
                       variant="secondary"
                       onClick={() => setRefresh((value) => value + 1)}
                     >
-                      Refresh preview
+                      {t("Refresh preview")}
                     </Button>
                   </div>
                   <div
@@ -609,28 +629,30 @@ export function TemplateEditor({
                   >
                     {(!currentPreview ||
                       currentPreview.status === "loading") && (
-                      <p role="status">Rendering preview…</p>
+                      <p role="status">{t("Rendering preview…")}</p>
                     )}
                     {currentPreview?.status === "error" && (
-                      <p role="alert">{currentPreview.error}</p>
+                      <p role="alert">{t(currentPreview.error || "")}</p>
                     )}
                     {currentPreview?.status === "ready" &&
                       currentPreview.result && (
                         <>
-                          <h2>Preview</h2>
+                          <h2>{t("Preview")}</h2>
                           <strong>{currentPreview.result.subject}</strong>
                           {branding && (
                             <div className="email-brand-preview">
                               <p>
-                                From:{" "}
+                                {t("From:")}{" "}
                                 {branding.default_sender ||
-                                  "Set a default sender in workspace settings"}
+                                  t(
+                                    "Set a default sender in workspace settings",
+                                  )}
                               </p>
                             </div>
                           )}
                           {currentPreview.result.content.type === "html" ? (
                             <iframe
-                              title="Email preview"
+                              title={t("Email preview")}
                               sandbox=""
                               referrerPolicy="no-referrer"
                               srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">${currentPreview.result.content.body}`}
@@ -650,24 +672,29 @@ export function TemplateEditor({
               >
                 <div className="template-fields">
                   <p>
-                    This request uses your current unsaved draft and example
-                    values as inline email content
+                    {t(
+                      "This request uses your current unsaved draft and example values as inline email content",
+                    )}
                     {local
-                      ? ". Browser-local templates do not exist in the API's saved-template library"
-                      : ". To reference a saved workspace template by name, save it to your workspace first"}
-                    . Sending requires an authorized workspace session or a
-                    sending key, an approved sender and a unique Idempotency-Key
-                    header.
+                      ? t(
+                          ". Browser-local templates do not exist in the API's saved-template library",
+                        )
+                      : t(
+                          ". To reference a saved workspace template by name, save it to your workspace first",
+                        )}
+                    {t(
+                      ". Sending requires an authorized workspace session or a sending key, an approved sender and a unique Idempotency-Key header.",
+                    )}
                   </p>
                   {(!currentPreview || currentPreview.status === "loading") && (
-                    <p role="status">Rendering request body…</p>
+                    <p role="status">{t("Rendering request body…")}</p>
                   )}
                   {currentPreview?.status === "error" && (
-                    <p role="alert">{currentPreview.error}</p>
+                    <p role="alert">{t(currentPreview.error || "")}</p>
                   )}
                   {currentPreview?.status === "ready" &&
                     currentPreview.result && (
-                      <pre aria-label="Email request body">
+                      <pre aria-label={t("Email request body")}>
                         {JSON.stringify(
                           {
                             channel: "email",
@@ -688,8 +715,12 @@ export function TemplateEditor({
           </Card>
           <div className="editor-footnote">
             <Check size={14} />
-            <p>Preview uses your current draft. Saving never sends an email.</p>
-            <Link to="/dashboard">Compose a message →</Link>
+            <p>
+              {t(
+                "Preview uses your current draft. Saving never sends an email.",
+              )}
+            </p>
+            <Link to="/dashboard">{t("Compose a message →")}</Link>
           </div>
         </div>
       </div>

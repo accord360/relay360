@@ -1,3 +1,4 @@
+import { t, useLocale } from "./i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Button, FormField, Select, TextField } from "@accord360/ui";
 import { Link } from "@tanstack/react-router";
@@ -103,47 +104,51 @@ export function SavedTemplateFields({
   workspaceName: string;
   localSmtp: boolean;
 }) {
+  useLocale();
   const { library, template, fields, rendered } = state;
   return (
     <div className="saved-compose-template">
       <div className="saved-template-heading">
         <FileText size={17} />
         <div>
-          <strong>Workspace email template</strong>
+          <strong>{t("Workspace email template")}</strong>
           <p>
-            Saved in {workspaceName}. Browser-local drafts must be saved to this
-            workspace first.
+            {t(
+              "Saved in {workspace}. Browser-local drafts must be saved to this workspace first.",
+              { workspace: workspaceName },
+            )}
           </p>
         </div>
       </div>
       {library.isPending ? (
-        <p role="status">Loading workspace templates…</p>
+        <p role="status">{t("Loading workspace templates…")}</p>
       ) : library.error ? (
         <div className="notice danger" role="alert">
           <div>
-            <strong>Couldn’t load workspace templates</strong>
-            <p>{library.error.message}</p>
+            <strong>{t("Couldn’t load workspace templates")}</strong>
+            <p>{t(library.error.message)}</p>
           </div>
         </div>
       ) : !library.data?.length ? (
         <div className="notice subtle">
           <div>
-            <strong>No saved workspace templates yet</strong>
+            <strong>{t("No saved workspace templates yet")}</strong>
             <p>
-              Save your account-confirmation template to this workspace, then
-              refresh this library.
+              {t(
+                "Save your account-confirmation template to this workspace, then refresh this library.",
+              )}
             </p>
-            <Link to="/dashboard/templates">Open email templates →</Link>
+            <Link to="/dashboard/templates">{t("Open email templates →")}</Link>
           </div>
         </div>
       ) : (
-        <FormField label="Saved workspace template">
+        <FormField label={t("Saved workspace template")}>
           <Select
             value={name}
             disabled={locked || library.isFetching}
             onChange={(e) => select(e.target.value)}
           >
-            <option value="">Choose a saved template</option>
+            <option value="">{t("Choose a saved template")}</option>
             {library.data.map((item) => (
               <option key={item.name} value={item.name}>
                 {item.name}
@@ -153,7 +158,7 @@ export function SavedTemplateFields({
         </FormField>
       )}
       <div className="template-source-actions">
-        <Link to="/dashboard/templates">Manage templates</Link>
+        <Link to="/dashboard/templates">{t("Manage templates")}</Link>
         <Button
           type="button"
           variant="ghost"
@@ -162,28 +167,30 @@ export function SavedTemplateFields({
           onClick={() => void library.refetch()}
         >
           <RefreshCw size={14} />
-          Refresh templates
+          {t("Refresh templates")}
         </Button>
       </div>
       {name && !template && !library.isPending && !library.error && (
         <p role="alert">
-          This template is no longer available in this workspace. Refresh and
-          select a saved template.
+          {t(
+            "This template is no longer available in this workspace. Refresh and select a saved template.",
+          )}
         </p>
       )}
       {template && (
         <>
           <div className="saved-subject">
-            <span className="eyebrow">SUBJECT FROM SAVED TEMPLATE</span>
+            <span className="eyebrow">{t("SUBJECT FROM SAVED TEMPLATE")}</span>
             <strong>{rendered.data?.subject || template.subject}</strong>
             <p>
-              The saved subject is rendered with your values. Edit the template
-              to change it; Compose does not override it.
+              {t(
+                "The saved subject is rendered with your values. Edit the template to change it; Compose does not override it.",
+              )}
             </p>
           </div>
           {fields.length ? (
             <div className="template-value-fields">
-              <h4>Template values</h4>
+              <h4>{t("Template values")}</h4>
               {fields.map(({ name, url }) => (
                 <FormField key={name} label={name}>
                   <TextField
@@ -193,52 +200,58 @@ export function SavedTemplateFields({
                     placeholder={
                       url
                         ? "https://your-app.example/confirm"
-                        : `Value for ${name}`
+                        : t("Value for {name}", { name })
                     }
                     onChange={(e) => change(name, e.target.value)}
                   />
                   <small>
                     {url
-                      ? "An HTTP or HTTPS link, validated by the server."
-                      : "Inserted as text; HTML values are escaped by the server."}
+                      ? t("An HTTP or HTTPS link, validated by the server.")
+                      : t(
+                          "Inserted as text; HTML values are escaped by the server.",
+                        )}
                   </small>
                 </FormField>
               ))}
             </div>
           ) : (
-            <p>This template has no variable values.</p>
+            <p>{t("This template has no variable values.")}</p>
           )}
           <p className="template-send-note">
             {localSmtp
-              ? "Local SMTP: Relay360 renders this saved template into transactional text or HTML before dispatch. Only your configured local mailbox policy is used."
-              : "Relay360 renders and snapshots the saved template when the message is accepted."}
+              ? t(
+                  "Local SMTP: Relay360 renders this saved template into transactional text or HTML before dispatch. Only your configured local mailbox policy is used.",
+                )
+              : t(
+                  "Relay360 renders and snapshots the saved template when the message is accepted.",
+                )}
           </p>
           {!state.complete ? (
             <p className="preview-prompt">
-              Enter the template values to render a preview.
+              {t("Enter the template values to render a preview.")}
             </p>
           ) : rendered.isPending || rendered.isFetching ? (
-            <p role="status">Rendering email preview…</p>
+            <p role="status">{t("Rendering email preview…")}</p>
           ) : rendered.error ? (
             <div className="notice danger" role="alert">
               <div>
-                <strong>Check your template values</strong>
-                <p>{rendered.error.message}</p>
+                <strong>{t("Check your template values")}</strong>
+                <p>{t(rendered.error.message)}</p>
               </div>
             </div>
           ) : (
             rendered.data && (
               <section
                 className="compose-rendered-email"
-                aria-label="Rendered template preview"
+                aria-label={t("Rendered template preview")}
               >
                 <div>
-                  <span className="eyebrow">EMAIL PREVIEW</span>
+                  <span className="eyebrow">{t("EMAIL PREVIEW")}</span>
                   <h4>{rendered.data.subject}</h4>
                 </div>
                 {rendered.data.content.type === "html" ? (
                   <iframe
-                    title="Saved template email preview"
+                    title={t("Saved template email preview")}
                     sandbox=""
                     referrerPolicy="no-referrer"
                     srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">${rendered.data.content.body}`}
@@ -247,8 +260,9 @@ export function SavedTemplateFields({
                   <pre>{rendered.data.content.body}</pre>
                 )}
                 <small>
-                  The saved version at acceptance is authoritative. Previewing
-                  never sends email.
+                  {t(
+                    "The saved version at acceptance is authoritative. Previewing never sends email.",
+                  )}
                 </small>
               </section>
             )

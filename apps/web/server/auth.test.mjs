@@ -130,10 +130,27 @@ function fixture(overrides = {}) {
     nonce,
     pkce,
     active = true,
+    unavailable = false,
+    identityChecks = 0,
+    revocations = 0,
     issued = 0;
   const fetcher = async (url, options = {}) => {
     const path = new URL(url).pathname;
+    if (path.endsWith("/oauth/introspect") || path.endsWith("/oidc/userinfo")) {
+      identityChecks++;
+      if (unavailable) throw Error("Identity unavailable");
+    }
     const response = (v) => new Response(JSON.stringify(v), { status: 200 });
+    if (path.endsWith("/oauth/revoke")) {
+      revocations++;
+      assert.equal(options.body.get("token"), "access-only-on-server");
+      assert.equal(
+        options.headers.Authorization,
+        "Basic " +
+          Buffer.from(cfg.clientId + ":" + cfg.clientSecret).toString("base64"),
+      );
+      return new Response(null, { status: 503 });
+    }
     if (path.endsWith("/.well-known/openid-configuration"))
       return response({
         issuer: cfg.issuer,
@@ -186,6 +203,13 @@ function fixture(overrides = {}) {
   return {
     auth,
     setActive: (v) => (active = v),
+    setUnavailable: (v) => (unavailable = v),
+    get identityChecks() {
+      return identityChecks;
+    },
+    get revocations() {
+      return revocations;
+    },
     get issued() {
       return issued;
     },
@@ -264,6 +288,82 @@ test("disabled sign-in exposes no customer session and production refuses HTTP",
     authenticated: false,
   });
   assert.throws(() => createDashboardAuth({ ...config, local: false }));
+});
+test("local logout survives identity outage, revoked tokens and repeated requests", async () => {
+  for (const failure of ["outage", "revoked"]) {
+    const f = fixture();
+    const login = await f.start();
+    const callback = await call(
+      f.auth,
+      "/auth/callback?state=" + login.state + "&code=fixture",
+      { cookie: login.cookie },
+    );
+    const cookie = callback.headers["set-cookie"].split(";")[0];
+    for (const origin of [undefined, "http://evil.test"]) {
+      assert.equal(
+        (await call(f.auth, "/auth/logout", { method: "POST", cookie, origin }))
+          .status,
+        403,
+      );
+    }
+    assert.equal(
+      (await call(f.auth, "/auth/session", { cookie })).body.authenticated,
+      true,
+    );
+    const checksBeforeLogout = f.identityChecks;
+    if (failure === "outage") f.setUnavailable(true);
+    else f.setActive(false);
+    for (const value of [cookie, cookie, undefined]) {
+      const result = await call(f.auth, "/auth/logout", {
+        method: "POST",
+        cookie: value,
+        origin: config.origin,
+      });
+      assert.equal(result.status, 200, failure);
+      assert.deepEqual(result.body, { ok: true });
+      assert.match(result.headers["set-cookie"], /Max-Age=0/);
+    }
+    assert.equal(
+      f.identityChecks,
+      checksBeforeLogout,
+      "logout must not depend on identity checks",
+    );
+    assert.equal(
+      f.revocations,
+      1,
+      "revocation remains best effort for the removed session",
+    );
+    f.setUnavailable(false);
+    f.setActive(true);
+    assert.equal(
+      (await call(f.auth, "/auth/session", { cookie })).body.authenticated,
+      false,
+      "the old cookie must stay invalid when identity recovers",
+    );
+  }
+});
+test("expired sessions can still clear their browser cookie", async (t) => {
+  const f = fixture();
+  const login = await f.start();
+  const callback = await call(
+    f.auth,
+    "/auth/callback?state=" + login.state + "&code=fixture",
+    {
+      cookie: login.cookie,
+    },
+  );
+  const cookie = callback.headers["set-cookie"].split(";")[0];
+  const expiredTime = Date.now() + 3600001;
+  t.mock.method(Date, "now", () => expiredTime);
+  const result = await call(f.auth, "/auth/logout", {
+    method: "POST",
+    cookie,
+    origin: config.origin,
+  });
+  assert.equal(result.status, 200);
+  assert.match(result.headers["set-cookie"], /Max-Age=0/);
+  assert.equal(f.identityChecks, 0);
+  assert.equal(f.revocations, 0);
 });
 test("DNS parser accepts only authoritative exact-owner TXT responses", () => {
   const name = "_relay360.example.test",

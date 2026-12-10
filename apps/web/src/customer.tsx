@@ -1,3 +1,4 @@
+import { t, useLocale, sourceText } from "./i18n";
 import {
   createContext,
   useContext,
@@ -80,6 +81,7 @@ const Context = createContext<{
 });
 export const useCustomer = () => useContext(Context);
 export function CustomerProvider({ children }: { children: ReactNode }) {
+  useLocale();
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<CustomerSession>({
     enabled: false,
@@ -129,6 +131,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   );
 }
 export function SenderReadiness({ compact = false }: { compact?: boolean }) {
+  useLocale();
   const { detail } = useCustomer();
   if (!detail) return null;
   const canManage = detail.role === "owner" || detail.role === "admin";
@@ -142,28 +145,37 @@ export function SenderReadiness({ compact = false }: { compact?: boolean }) {
   return (
     <section
       className={`sender-readiness ${compact ? "compact" : ""}`}
-      aria-label="Sending identity"
+      aria-label={t("Sending identity")}
     >
       <div className="readiness-icon">
         <ShieldCheck size={19} />
       </div>
       <div>
-        <span className="eyebrow">SENDING IDENTITY</span>
+        <span className="eyebrow">{t("SENDING IDENTITY")}</span>
         <h2>
           {!sender
-            ? "Set up your sending identity"
+            ? t("Set up your sending identity")
             : !verified
-              ? "Verify your sender’s domain"
-              : "Domain ownership verified"}
+              ? t("Verify your sender’s domain")
+              : t("Domain ownership verified")}
         </h2>
         <p>
           {!sender
             ? canManage
-              ? "Add a default sender and connect its domain to prepare workspace email."
-              : "Ask a workspace admin to add a default sender and verify its domain."
+              ? t(
+                  "Add a default sender and connect its domain to prepare workspace email.",
+                )
+              : t(
+                  "Ask a workspace admin to add a default sender and verify its domain.",
+                )
             : !verified
-              ? `${sender} · Domain ownership still needs verification.`
-              : `${sender} · Live sending also requires an operator-approved transport and sender.`}
+              ? t("{sender} · Domain ownership still needs verification.", {
+                  sender,
+                })
+              : t(
+                  "{sender} · Live sending also requires an operator-approved transport and sender.",
+                  { sender },
+                )}
         </p>
       </div>
       <Link
@@ -172,12 +184,12 @@ export function SenderReadiness({ compact = false }: { compact?: boolean }) {
         className="readiness-action"
       >
         {!canManage
-          ? "View setup"
+          ? t("View setup")
           : !sender
-            ? "Set up sender"
+            ? t("Set up sender")
             : !verified
-              ? "Verify domain"
-              : "Review setup"}
+              ? t("Verify domain")
+              : t("Review setup")}
         <ArrowRight size={14} />
       </Link>
     </section>
@@ -185,6 +197,7 @@ export function SenderReadiness({ compact = false }: { compact?: boolean }) {
 }
 
 export function WorkspaceSettings() {
+  useLocale();
   const {
     session,
     detail,
@@ -238,21 +251,25 @@ export function WorkspaceSettings() {
     return (
       <>
         <PageHeader
-          title="Your Relay360 workspace"
-          description="Sign in to set up transactional email with your team."
+          title={t("Your Relay360 workspace")}
+          description={t(
+            "Sign in to set up transactional email with your team.",
+          )}
         />
-        {sessionError && <p role="alert">{sessionError}</p>}
+        {sessionError && <p role="alert">{t(sessionError)}</p>}
         <Card>
           <p>
-            Customer sign-in handles signup, email verification and account
-            recovery through Auth360.
+            {t(
+              "Customer sign-in handles signup, email verification and account recovery through Auth360.",
+            )}
           </p>
           {session.enabled ? (
-            <a href="/auth/login">Sign in or create an account</a>
+            <a href="/auth/login">{t("Sign in or create an account")}</a>
           ) : (
             <p>
-              Customer sign-in needs operator configuration. You can still build
-              and preview drafts.
+              {t(
+                "Customer sign-in needs operator configuration. You can still build and preview drafts.",
+              )}
             </p>
           )}
         </Card>
@@ -263,48 +280,54 @@ export function WorkspaceSettings() {
       <PageHeader
         title={
           detail
-            ? `${detail.name} settings`
+            ? t("{workspace} settings", { workspace: detail.name })
             : session.workspaces?.length
-              ? "Choose your workspace"
-              : "Welcome to Relay360"
+              ? t("Choose your workspace")
+              : t("Welcome to Relay360")
         }
         description={
           detail
-            ? "Manage your team and transactional email identity."
+            ? t("Manage your team and transactional email identity.")
             : session.workspaces?.length
-              ? "Select a workspace, create another, or join your team."
-              : "Create your first workspace or accept a team invitation."
+              ? t("Select a workspace, create another, or join your team.")
+              : t("Create your first workspace or accept a team invitation.")
         }
       />
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {notice && (
         <pre role="status" className="workspace-secret">
-          {notice}
+          {t(notice)}
         </pre>
       )}
       <Card className="workspace-management">
         <details open={!detail}>
           <summary>
-            Workspace access
+            {t("Workspace access")}
             <span>
               {detail
-                ? `${detail.name} · ${detail.role}`
-                : "Create or join a workspace"}
+                ? t("{workspace} · {role}", {
+                    workspace: detail.name,
+                    role: t(detail.role),
+                  })
+                : t("Create or join a workspace")}
             </span>
           </summary>
           <div className="workspace-management-body">
-            <h2>Workspaces</h2>
-            <p>Signed in as {session.email}</p>
-            <FormField label="Active workspace">
+            <h2>{t("Workspaces")}</h2>
+            <p>{t("Signed in as {email}", { email: session.email || "" })}</p>
+            <FormField label={t("Active workspace")}>
               <Select
                 value={session.workspace || ""}
                 disabled={busy}
                 onChange={(e) => void run(() => select(e.target.value))}
               >
-                <option value="">Choose a workspace</option>
+                <option value="">{t("Choose a workspace")}</option>
                 {session.workspaces?.map((w) => (
                   <option key={w.id} value={w.id}>
-                    {w.name} · {w.role}
+                    {t("{workspace} · {role}", {
+                      workspace: w.name,
+                      role: t(w.role),
+                    })}
                   </option>
                 ))}
               </Select>
@@ -322,7 +345,7 @@ export function WorkspaceSettings() {
                 });
               }}
             >
-              <FormField label="New workspace name">
+              <FormField label={t("New workspace name")}>
                 <TextField
                   value={name}
                   maxLength={100}
@@ -331,7 +354,7 @@ export function WorkspaceSettings() {
                 />
               </FormField>
               <Button type="submit" disabled={busy || !name.trim()}>
-                Create workspace
+                {t("Create workspace")}
               </Button>
             </form>
             <form
@@ -348,7 +371,7 @@ export function WorkspaceSettings() {
                 });
               }}
             >
-              <FormField label="Team invitation code">
+              <FormField label={t("Team invitation code")}>
                 <TextField
                   value={invitation}
                   onChange={(e) => setInvitation(e.target.value)}
@@ -357,7 +380,7 @@ export function WorkspaceSettings() {
                 />
               </FormField>
               <Button type="submit" disabled={busy || !invitation}>
-                Join workspace
+                {t("Join workspace")}
               </Button>
             </form>
           </div>
@@ -367,10 +390,12 @@ export function WorkspaceSettings() {
         <>
           <SenderReadiness />
           <Card id="sending-identity">
-            <span className="eyebrow">SENDER & APPEARANCE</span>
-            <h2>Email branding</h2>
+            <span className="eyebrow">{t("SENDER & APPEARANCE")}</span>
+            <h2>{t("Email branding")}</h2>
             <p>
-              Your role: {detail.role}. Branding is reused in email preview.
+              {t("Your role: {role}. Branding is reused in email preview.", {
+                role: t(detail.role),
+              })}
             </p>
             <form
               onSubmit={(e) => {
@@ -394,10 +419,10 @@ export function WorkspaceSettings() {
                   key={field}
                   label={
                     {
-                      logo_url: "Logo URL (HTTPS)",
-                      primary_color: "Primary color",
-                      default_sender: "Default sender email",
-                      footer: "Email footer",
+                      logo_url: t("Logo URL (HTTPS)"),
+                      primary_color: t("Primary color"),
+                      default_sender: t("Default sender email"),
+                      footer: t("Email footer"),
                     }[field]
                   }
                 >
@@ -411,19 +436,19 @@ export function WorkspaceSettings() {
                 </FormField>
               ))}
               <Button type="submit" disabled={!manage || busy}>
-                Save branding
+                {t("Save branding")}
               </Button>
             </form>
           </Card>
           {manage && (
             <>
               <Card>
-                <span className="eyebrow">DOMAIN OWNERSHIP</span>
-                <h2>Sending domains</h2>
+                <span className="eyebrow">{t("DOMAIN OWNERSHIP")}</span>
+                <h2>{t("Sending domains")}</h2>
                 <p>
-                  Connect a domain you already own. Add the TXT record at your
-                  authoritative DNS host, then verify. Verification lasts seven
-                  days; refresh it before it expires.
+                  {t(
+                    "Connect a domain you already own. Add the TXT record at your authoritative DNS host, then verify. Verification lasts seven days; refresh it before it expires.",
+                  )}
                 </p>
                 <form
                   onSubmit={(e) => {
@@ -435,7 +460,7 @@ export function WorkspaceSettings() {
                     });
                   }}
                 >
-                  <FormField label="Existing domain">
+                  <FormField label={t("Existing domain")}>
                     <TextField
                       value={domain}
                       placeholder="example.com"
@@ -444,14 +469,14 @@ export function WorkspaceSettings() {
                     />
                   </FormField>
                   <Button type="submit" disabled={busy}>
-                    Connect domain
+                    {t("Connect domain")}
                   </Button>
                 </form>
                 {detail.domains?.map((d) => (
                   <div key={d.domain}>
                     <h3>
                       {d.domain} ·{" "}
-                      {d.verified ? "Verified" : "Needs verification"}
+                      {d.verified ? t("Verified") : t("Needs verification")}
                     </h3>
                     <pre>{`${d.record_name}  ${d.record_type}  ${d.record_value}`}</pre>
                     <Button
@@ -471,25 +496,23 @@ export function WorkspaceSettings() {
                         })
                       }
                     >
-                      Verify DNS
+                      {t("Verify DNS")}
                     </Button>
                   </div>
                 ))}
                 <p>
-                  Ask your email operator for the exact SPF and DKIM records for
-                  your sending provider. Publish DMARC at _dmarc with a policy
-                  appropriate for your domain. Keep one SPF record and merge
-                  authorized senders. Ownership verification alone does not
-                  configure delivery.
+                  {t(
+                    "Ask your email operator for the exact SPF and DKIM records for your sending provider. Publish DMARC at _dmarc with a policy appropriate for your domain. Keep one SPF record and merge authorized senders. Ownership verification alone does not configure delivery.",
+                  )}
                 </p>
                 <p>
-                  Live sends also require an operator-provisioned sender
-                  matching your default sender. No domain purchase or registrar
-                  connection is needed.
+                  {t(
+                    "Live sends also require an operator-provisioned sender matching your default sender. No domain purchase or registrar connection is needed.",
+                  )}
                 </p>
               </Card>
               <Card>
-                <h2>Programmatic API keys</h2>
+                <h2>{t("Programmatic API keys")}</h2>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -500,13 +523,16 @@ export function WorkspaceSettings() {
                       });
                       await refresh();
                       setNotice(
-                        `Copy this API key now. It will not be shown again.\n${result.key}`,
+                        sourceText(
+                          "Copy this API key now. It will not be shown again.\n{key}",
+                          { key: String(result.key) },
+                        ),
                       );
                       setKeyName("");
                     });
                   }}
                 >
-                  <FormField label="Key name">
+                  <FormField label={t("Key name")}>
                     <TextField
                       value={keyName}
                       onChange={(e) => setKeyName(e.target.value)}
@@ -514,13 +540,13 @@ export function WorkspaceSettings() {
                     />
                   </FormField>
                   <Button type="submit" disabled={busy}>
-                    Create API key
+                    {t("Create API key")}
                   </Button>
                 </form>
                 {detail.keys?.map((k) => (
                   <div key={k.id}>
                     <span>
-                      {k.name} · {k.revoked ? "Revoked" : "Active"}{" "}
+                      {k.name} · {k.revoked ? t("Revoked") : t("Active")}{" "}
                     </span>
                     <Button
                       disabled={busy || k.revoked}
@@ -531,17 +557,20 @@ export function WorkspaceSettings() {
                         })
                       }
                     >
-                      Revoke {k.name}
+                      {t("Revoke {name}", { name: k.name })}
                     </Button>
                   </div>
                 ))}
               </Card>
               <Card>
-                <h2>Workspace members</h2>
+                <h2>{t("Workspace members")}</h2>
                 {detail.members?.map((m) => (
                   <div key={m.user_id}>
                     <span>
-                      {m.email} · {m.role}{" "}
+                      {t("{email} · {role}", {
+                        email: m.email,
+                        role: t(m.role),
+                      })}{" "}
                     </span>
                     {detail.role === "owner" && m.role !== "owner" && (
                       <Button
@@ -556,7 +585,7 @@ export function WorkspaceSettings() {
                           })
                         }
                       >
-                        Remove {m.email}
+                        {t("Remove {email}", { email: m.email })}
                       </Button>
                     )}
                   </div>
@@ -572,13 +601,19 @@ export function WorkspaceSettings() {
                           role,
                         });
                         setNotice(
-                          `Share this invitation privately with ${email}. It expires in 48 hours.\n${window.location.origin}/settings?invitation=${result.invitation}`,
+                          sourceText(
+                            "Share this invitation privately with {email}. It expires in 48 hours.\n{url}",
+                            {
+                              email,
+                              url: `${window.location.origin}/settings?invitation=${result.invitation}`,
+                            },
+                          ),
                         );
                         setEmail("");
                       });
                     }}
                   >
-                    <FormField label="Teammate verified email">
+                    <FormField label={t("Teammate verified email")}>
                       <TextField
                         type="email"
                         value={email}
@@ -586,20 +621,24 @@ export function WorkspaceSettings() {
                         required
                       />
                     </FormField>
-                    <FormField label="Workspace role">
+                    <FormField label={t("Workspace role")}>
                       <Select
                         value={role}
                         onChange={(e) => setRole(e.target.value)}
                       >
-                        <option value="admin">Admin — settings and keys</option>
-                        <option value="editor">
-                          Editor — templates and sending
+                        <option value="admin">
+                          {t("Admin — settings and keys")}
                         </option>
-                        <option value="viewer">Viewer — read only</option>
+                        <option value="editor">
+                          {t("Editor — templates and sending")}
+                        </option>
+                        <option value="viewer">
+                          {t("Viewer — read only")}
+                        </option>
                       </Select>
                     </FormField>
                     <Button type="submit" disabled={busy}>
-                      Create invitation
+                      {t("Create invitation")}
                     </Button>
                   </form>
                 )}

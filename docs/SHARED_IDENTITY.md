@@ -32,6 +32,8 @@ For the **confirmed Relay360 dashboard origin**, with no path/trailing slash:
 
 Logout invalidates Relay360's own session and makes a best-effort access-token revocation call; the browser returns home. It does **not** initiate provider-wide logout or clear Auth360 platform's session. The registered post-logout URL is an exact return allowlist, not a new callback handler. Shared-service SSO may permit a subsequent sign-in without re-entering credentials.
 
+Same-origin `POST /auth/logout` clears the local cookie and session even when the identity service is unavailable, the access token was revoked, or the local session is missing/expired. Repeated logout returns success. Origin validation still applies; protected workspace routes continue to require live identity checks. Revocation failure never restores local authority.
+
 ## Offline preparation
 
 Obtain a discovery JSON document over the owner's verified HTTPS issuer endpoint (`<full-issuer>/.well-known/openid-configuration`). The following tool reads that file offline; it does not fetch discovery, register a client, change DNS or start a container. Replace shell variables with confirmed nonsecret inputs and private file paths; no production values are supplied by this guide.
