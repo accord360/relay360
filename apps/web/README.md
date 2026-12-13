@@ -88,3 +88,32 @@ The editor tabs are Build, Preview and Request body. Unsaved content drives both
 For the common production Customer Identity service selected at `https://auth.accord360cloud.com`, use [offline shared-identity preparation](../../docs/SHARED_IDENTITY.md) and the separate `docker-compose.dashboard.yml` overlay. Confirm the actual issuer and distinct Relay360 client; do not reuse the local identity network or Auth360 platform client. Nothing is activated by the preparer.
 
 Customer UI locale selection, catalog maintenance and browser IANA time-zone formatting are documented in [Localization](../../docs/LOCALIZATION.md). The only options are English (default) and Hindi. `npm test` includes the locale runtime tests and catalog audit; `npm run test:e2e -- tests/i18n.spec.ts` checks the rendered locale and viewer-zone contract.
+
+## Standalone public landing
+
+The apex at https://relay360cloud.com/ can use a static document root independent of the console.
+Run these commands from the repository root with Chrome installed.
+
+```sh
+npm --prefix apps/web ci --ignore-scripts --no-audit --no-fund
+npm --prefix apps/web run build:landing
+npm --prefix apps/web run test:landing
+```
+
+On main pushes the CI web job packages only `apps/web/landing/dist/` as
+`relay360-landing-<full commit SHA>`. Check the complete CI run and its artifact
+digest before use. The separate image publication workflow is unnecessary.
+The link to https://accord360cloud.com/interest?product=Relay360 opens the
+existing consent form. The landing site never submits details itself.
+
+Serve this artifact at the HTTPS apex from an isolated static root with
+`index.html` at /. Serve assets with their correct MIME types and return 404 for
+unknown paths including /dashboard, /api and /auth. Disable directory listings,
+set `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`
+as response headers. Revalidate HTML and icons on each visit. Cache hashed assets
+as immutable. Verify both language and theme choices, TLS and HTTP-to-HTTPS
+redirection before announcing the site. Keep the previous static artifact for rollback.
+
+Do not point the apex to the dashboard image, a preview process, a sender,
+or the default Accord360 API route. No runtime variables, session cookies,
+identity registration, database, simulated delivery or mail credentials are needed.

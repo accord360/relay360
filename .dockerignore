@@ -22,3 +22,5 @@ infra/dashboard/.local
 # Private npm auth must remain outside the build context.
 **/.npmrc.private
 **/.npmrc.local
+
+apps/web/landing/dist
