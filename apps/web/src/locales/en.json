@@ -248,7 +248,6 @@
   "Private to this browser": "Private to this browser",
   "Programmatic API keys": "Programmatic API keys",
   "Promotional": "Promotional",
-  "Pseudo (test)": "Pseudo (test)",
   "Queue a single message": "Queue a single message",
   "Queue message": "Queue message",
   "Queued": "Queued",
@@ -450,5 +449,11 @@
   "Your templates": "Your templates",
   "your workspace": "your workspace",
   "Your workspace role can read templates but cannot save them.": "Your workspace role can read templates but cannot save them.",
-  "Your workspace role is read only. Preview freely, or save a separate copy in this browser.": "Your workspace role is read only. Preview freely, or save a separate copy in this browser."
+  "Your workspace role is read only. Preview freely, or save a separate copy in this browser.": "Your workspace role is read only. Preview freely, or save a separate copy in this browser.",
+  "हिन्दी": "हिन्दी",
+  "Close": "Close",
+  "View team members and their roles.": "View team members and their roles.",
+  "Set the default sender, logo, color and email footer.": "Set the default sender, logo, color and email footer.",
+  "Connect domains and verify ownership with DNS.": "Connect domains and verify ownership with DNS.",
+  "Create and revoke keys for your applications.": "Create and revoke keys for your applications."
 }

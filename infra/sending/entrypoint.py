@@ -92,6 +92,7 @@ def configure(env):
         RELAY360_API_KEY=key,
         RELAY360_TENANT="auth360-identity",
         RELAY360_DELIVERY_MODE="live",
+        RELAY360_UNSUBSCRIBE_ORIGIN=env.get("RELAY360_UNSUBSCRIBE_ORIGIN", ""),
         RELAY360_ENABLE_SMS="false",
         RELAY360_ENABLE_WHATSAPP="false",
         RELAY360_DATABASE_URL="postgresql://relay360:"

@@ -97,6 +97,7 @@ impl SmtpConfiguration {
         attempt: &DeliveryAttempt,
         request: &SendRequest,
         credentials: &dyn Credentials,
+        link: Option<&str>,
     ) -> SubmissionOutcome {
         let SendRequest::Email {
             to,
@@ -129,7 +130,11 @@ impl SmtpConfiguration {
             .subject(subject)
             .message_id(Some(format!("<{message_id}>")))
             .header(content_type)
-            .body(body.clone())
+            .body(super::providers::email_body(
+                body,
+                matches!(content, EmailContent::Html { .. }),
+                link,
+            ))
         else {
             return SubmissionOutcome::RejectedPermanent;
         };

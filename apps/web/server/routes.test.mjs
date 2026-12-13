@@ -23,6 +23,11 @@ test("private frontend route matrix and legacy compatibility fail closed", async
     "/dashboard",
     "/dashboard/templates",
     "/dashboard/settings",
+    "/dashboard/settings/members",
+    "/dashboard/settings/branding",
+    "/dashboard/settings/domains",
+    "/dashboard/settings/keys",
+
     "/templates",
     "/unknown",
     "/dashboard/unknown",
@@ -32,6 +37,10 @@ test("private frontend route matrix and legacy compatibility fail closed", async
     "/dashboard",
     "/dashboard/templates",
     "/dashboard/settings",
+    "/dashboard/settings/members",
+    "/dashboard/settings/branding",
+    "/dashboard/settings/domains",
+    "/dashboard/settings/keys",
   ])
     assert.equal((await result(path, true)).handled, false);
   assert.equal((await result("/unknown", true)).headers.Location, "/dashboard");
@@ -51,4 +60,32 @@ test("private frontend route matrix and legacy compatibility fail closed", async
     "/favicon.svg",
   ])
     assert.equal((await result(path, false)).handled, false);
+});
+
+test("preview CSS accepts only a six-digit brand color", async () => {
+  for (const [name, status] of [
+    ["aB12ef", 200],
+    ["fff", 404],
+    ["aB12ef%3Bcolor%3Ared", 404],
+    ["zzzzzz", 404],
+  ]) {
+    const res = {
+      writeHead(code, headers) {
+        assert.equal(code, status);
+        if (code === 200) assert.match(headers["Content-Type"], /^text\/css/);
+      },
+      end(data) {
+        if (status === 200) assert.match(data, /4px solid #aB12ef;/);
+        else assert.equal(data, undefined);
+      },
+    };
+    assert.equal(
+      await guardFrontend(
+        { url: "/assets/email-brand/" + name + ".css", method: "GET" },
+        res,
+        {},
+      ),
+      true,
+    );
+  }
 });

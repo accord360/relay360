@@ -35,6 +35,10 @@ pub fn router(application: Arc<Application>, api_keys: ApiKeys) -> Router {
         .route_layer(middleware::from_fn_with_state(api_keys, require_api_key))
         // Draft preview renders only supplied inputs and never accesses tenant storage.
         .route("/v1/email-templates/preview", post(preview_template))
+        .route(
+            "/v1/unsubscribe/{token}",
+            get(unsubscribe_form).post(unsubscribe),
+        )
         .with_state(application)
         .merge(dashboard)
 }
@@ -112,4 +116,52 @@ async fn preview_template(
             .map_err(relay360_application::ApplicationError::from)?;
     }
     Ok(Json(rendered))
+}
+
+fn unsubscribe_page(status: StatusCode, content: &str) -> Response {
+    use axum::response::{Html, IntoResponse};
+    let headers = [
+        ("cache-control", "no-store"),
+        ("referrer-policy", "no-referrer"),
+        (
+            "content-security-policy",
+            "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
+        ),
+        ("x-robots-tag", "noindex"),
+    ];
+    (status, headers, Html(format!(r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email preferences</title><main><h1>Email preferences</h1>{content}</main></html>"#))).into_response()
+}
+
+async fn unsubscribe_form() -> Response {
+    unsubscribe_page(
+        StatusCode::OK,
+        r#"<p>Stop all emails from this organization, including account verification and password resets?</p><form method="post"><button>Unsubscribe from all emails</button></form>"#,
+    )
+}
+
+async fn unsubscribe(
+    State(application): State<Arc<Application>>,
+    Path(token): Path<String>,
+) -> Response {
+    if token.len() == 48 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        match application.unsubscribe(&token).await {
+            Ok(true) => {
+                return unsubscribe_page(
+                    StatusCode::OK,
+                    "<p>You have unsubscribed from all emails from this organization.</p>",
+                );
+            }
+            Err(_) => {
+                return unsubscribe_page(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "<p>Could not save your preference. Please try again.</p>",
+                );
+            }
+            Ok(false) => {}
+        }
+    }
+    unsubscribe_page(
+        StatusCode::NOT_FOUND,
+        "<p>This unsubscribe link is invalid.</p>",
+    )
 }

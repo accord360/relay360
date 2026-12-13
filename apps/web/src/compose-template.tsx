@@ -1,3 +1,4 @@
+import { emailPreviewDocument } from "./email-preview";
 import { t, useLocale } from "./i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Button, FormField, Select, TextField } from "@accord360/ui";
@@ -254,7 +255,7 @@ export function SavedTemplateFields({
                     title={t("Saved template email preview")}
                     sandbox=""
                     referrerPolicy="no-referrer"
-                    srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">${rendered.data.content.body}`}
+                    srcDoc={emailPreviewDocument(rendered.data.content.body)}
                   />
                 ) : (
                   <pre>{rendered.data.content.body}</pre>

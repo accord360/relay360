@@ -1,36 +1,11 @@
+import hindi from "./locales/hi.json" with { type: "json" };
 import english from "./locales/en.json" with { type: "json" };
 
 export const LOCALE_KEY = "relay360.locale.v1";
-export const locales = ["en", "en-XA"];
+export const locales = ["en", "hi"];
 export const normalizeLocale = (value) =>
   locales.includes(value) ? value : "en";
-export const intlLocale = (locale) =>
-  normalizeLocale(locale) === "en-XA" ? "en" : normalizeLocale(locale);
-const accents = {
-  a: "á",
-  e: "ë",
-  i: "ï",
-  o: "ö",
-  u: "ü",
-  A: "Á",
-  E: "Ë",
-  I: "Ï",
-  O: "Ö",
-  U: "Ü",
-};
-export function pseudo(source) {
-  return source.replace(
-    /^(\s*)([\s\S]*?)(\s*)$/,
-    (_, leading, body, trailing) =>
-      leading +
-      "⟦" +
-      body.replace(/\{[a-zA-Z][a-zA-Z0-9_]*\}|[aeiouAEIOU]/g, (part) =>
-        part.startsWith("{") ? part : accents[part],
-      ) +
-      " ···⟧" +
-      trailing,
-  );
-}
+export const intlLocale = normalizeLocale;
 export function interpolate(source, values = {}) {
   return source.replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g, (match, name) =>
     Object.hasOwn(values, name) ? String(values[name]) : match,
@@ -73,8 +48,8 @@ export function translate(source, locale = "en", values = {}, translations) {
         typeof translations[key] === "string"
         ? translations[key]
         : fallback
-      : selected === "en-XA" && Object.hasOwn(english, key)
-        ? pseudo(fallback)
+      : selected === "hi" && Object.hasOwn(hindi, key)
+        ? hindi[key]
         : fallback;
   return interpolate(translated, values);
 }

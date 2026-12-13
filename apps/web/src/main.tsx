@@ -1,3 +1,4 @@
+import { EditorDrawer } from "./editor-drawer";
 import {
   t,
   useLocale,
@@ -73,7 +74,7 @@ import {
 } from "./api";
 import {
   ThemeRoot,
-  ModeSwitcher,
+  AppearancePicker,
   ConsoleShell,
   NavItem,
   NavGroup,
@@ -94,6 +95,8 @@ import {
   CustomerProvider,
   useCustomer,
   WorkspaceSettings,
+  workspacePages,
+  workspacePagesFor,
   SenderReadiness,
 } from "./customer";
 import { TemplateEditor } from "./templates";
@@ -289,17 +292,19 @@ function Shell() {
   const [connectionOpen, setConnectionOpen] = useState(false);
   const customer = useCustomer();
   const pathname = useRouterState({
-    select: (state) => state.location.pathname,
+    select: (state) => state.location.pathname.replace(/\/$/, ""),
   });
-  const section = pathname.endsWith("/templates")
-    ? "Email templates"
-    : pathname.endsWith("/lookup")
-      ? "Message lookup"
-      : pathname.endsWith("/settings")
-        ? "Workspace settings"
-        : pathname.endsWith("/guide")
-          ? "API guide"
-          : "Compose message";
+  const section =
+    workspacePages.find((page) => page.path === pathname)?.label ??
+    (pathname.endsWith("/templates")
+      ? "Email templates"
+      : pathname.endsWith("/lookup")
+        ? "Message lookup"
+        : pathname.endsWith("/settings")
+          ? "Workspace settings"
+          : pathname.endsWith("/guide")
+            ? "API guide"
+            : "Compose message");
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
   useEffect(() => {
@@ -382,15 +387,12 @@ function Shell() {
                 role: t(customer.detail?.role || "Member"),
               })}
         </small>
-        <Link to="/dashboard/settings" className="workspace-manage">
-          {t("Manage workspace ")}
-          <ArrowUpRight size={12} />
-        </Link>
         {switchError && <p role="alert">{t(switchError)}</p>}
       </div>
       <NavGroup label={t("Messaging")}>
         <NavLink
           to="/dashboard"
+          active={pathname === "/dashboard"}
           activeOptions={{ exact: true }}
           icon={<Send size={17} />}
         >
@@ -398,20 +400,49 @@ function Shell() {
         </NavLink>
         <NavLink
           to="/dashboard/lookup"
+          active={pathname === "/dashboard/lookup"}
           search={{ id: "" }}
           icon={<Search size={17} />}
         >
           {t("Message lookup")}
         </NavLink>
-        <NavLink to="/dashboard/templates" icon={<Mail size={17} />}>
+        <NavLink
+          to="/dashboard/templates"
+          active={pathname === "/dashboard/templates"}
+          icon={<Mail size={17} />}
+        >
           {t("Email templates")}
         </NavLink>
       </NavGroup>
-      <NavLink to="/dashboard/settings" icon={<ShieldCheck size={17} />}>
-        {t("Workspace settings")}
-      </NavLink>
+      <NavGroup label={t("Workspace")}>
+        <NavLink
+          to="/dashboard/settings"
+          active={pathname === "/dashboard/settings"}
+          activeOptions={{ exact: true }}
+          icon={<ShieldCheck size={17} />}
+        >
+          {t("Workspace settings")}
+        </NavLink>
+        {customer.detail &&
+          workspacePagesFor(customer.detail.role).map(
+            ({ path, label, icon: Icon }) => (
+              <NavLink
+                key={path}
+                to={path}
+                active={pathname === path}
+                icon={<Icon size={17} />}
+              >
+                {t(label)}
+              </NavLink>
+            ),
+          )}
+      </NavGroup>
       <NavGroup label={t("Resources")}>
-        <NavLink to="/dashboard/guide" icon={<BookOpen size={17} />}>
+        <NavLink
+          to="/dashboard/guide"
+          active={pathname === "/dashboard/guide"}
+          icon={<BookOpen size={17} />}
+        >
           {t("API guide")}
         </NavLink>
       </NavGroup>
@@ -472,7 +503,7 @@ function Shell() {
               : t("Mode not declared")}
       </StatusBadge>
       <LocalePicker />
-      <ModeSwitcher label={t("Appearance")} />
+      <AppearancePicker label={t("Appearance")} />
       {customer.session.authenticated ? (
         <Button
           variant="ghost"
@@ -507,6 +538,7 @@ function Shell() {
       <ThemeRoot
         defaultTheme="system"
         storageKey="relay360-theme"
+        paletteStorageKey="relay360-palette"
         className="relay-app"
       >
         <ConsoleShell
@@ -648,6 +680,7 @@ function Compose() {
     payload: SendRequest;
     key: string;
   } | null>(null);
+  const requestPanel = useRef<HTMLDialogElement>(null);
   const [copiedRequest, setCopiedRequest] = useState(false);
   const field = <K extends keyof typeof draft>(
     key: K,
@@ -854,14 +887,15 @@ function Compose() {
           "Send a transactional email with a traceable acceptance receipt.",
         )}
       >
-        <Link
-          className="a360-button a360-button--secondary"
-          to="/dashboard/guide"
+        <Button
+          type="button"
+          variant="secondary"
+          aria-haspopup="dialog"
+          onClick={() => requestPanel.current?.showModal()}
         >
-          <BookOpen size={15} />
-          {t("API guide")}
-          <ArrowUpRight size={14} />
-        </Link>
+          <Code2 size={16} />
+          {t("Request preview")}
+        </Button>
       </PageHeading>
       <SenderReadiness compact />
       <ModeNotice />
@@ -1342,107 +1376,99 @@ function Compose() {
             </div>
           </form>
         </Card>
-        <aside className="composer-aside">
-          <Card className="request-panel">
-            <CardHeader className="panel-heading">
-              <div>
-                <h2>{t("Request preview")}</h2>
-                <p>{t("Exactly what your API receives.")}</p>
-              </div>
-              <Code2 size={18} />
-            </CardHeader>
-            <div className="request-meta">
-              <span className="method">POST</span>
-              <code>/v1/messages</code>
+        <EditorDrawer panel={requestPanel} title={t("Request preview")}>
+          <p className="drawer-caption">
+            {t("Exactly what your API receives.")}
+          </p>
+          <div className="request-meta">
+            <span className="method">POST</span>
+            <code>/v1/messages</code>
+          </div>
+          <pre aria-label={t("Request preview")}>
+            {preview
+              ? JSON.stringify(preview, null, 2)
+              : t("Complete valid template parameters to preview the request.")}
+          </pre>
+          <div className="preview-footer">
+            <span>{t("Authorization is sent separately.")}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="icon-action"
+              aria-label={t("Copy request JSON")}
+              disabled={!preview}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    JSON.stringify(preview, null, 2),
+                  );
+                  setCopiedRequest(true);
+                  setTimeout(() => setCopiedRequest(false), 1800);
+                } catch {
+                  setValidation(
+                    new Error(
+                      "Clipboard is unavailable. Select the preview text to copy it.",
+                    ),
+                  );
+                }
+              }}
+            >
+              {copiedRequest ? <Check size={15} /> : <Copy size={15} />}
+            </Button>
+          </div>
+        </EditorDrawer>
+        {mutation.data && (
+          <Card className="receipt" aria-live="polite">
+            <div className="receipt-title">
+              <CheckCircle2 size={21} />
+              <h2>{t("Message accepted")}</h2>
+              <Badge status="queued" />
             </div>
-            <pre aria-label={t("Request preview")}>
-              {preview
-                ? JSON.stringify(preview, null, 2)
-                : t(
-                    "Complete valid template parameters to preview the request.",
-                  )}
-            </pre>
-            <div className="preview-footer">
-              <span>{t("Authorization is sent separately.")}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="icon-action"
-                aria-label={t("Copy request JSON")}
-                disabled={!preview}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(
-                      JSON.stringify(preview, null, 2),
-                    );
-                    setCopiedRequest(true);
-                    setTimeout(() => setCopiedRequest(false), 1800);
-                  } catch {
-                    setValidation(
-                      new Error(
-                        "Clipboard is unavailable. Select the preview text to copy it.",
-                      ),
-                    );
-                  }
-                }}
-              >
-                {copiedRequest ? <Check size={15} /> : <Copy size={15} />}
-              </Button>
-            </div>
-          </Card>
-          {mutation.data && (
-            <Card className="receipt" aria-live="polite">
-              <div className="receipt-title">
-                <CheckCircle2 size={21} />
-                <h2>{t("Message accepted")}</h2>
-                <Badge status="queued" />
-              </div>
-              <p>
-                {t(
-                  "This is your original acceptance receipt. Check the current status to see what happened next.",
-                )}
-              </p>
-              <label>
-                {t("Message ID")}
-                <code className="message-id">{mutation.data.message_id}</code>
-              </label>
-              <div className="receipt-actions">
-                <CopyButton
-                  text={mutation.data.message_id}
-                  label={t("Copy ID")}
-                />
-                <Link
-                  className="a360-button a360-button--primary"
-                  to="/dashboard/lookup"
-                  search={{ id: mutation.data.message_id }}
-                >
-                  {t("Look up status")}
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-            </Card>
-          )}
-          <div className="delivery-note">
-            <span className="icon-box">
-              <Radio size={19} />
-            </span>
-            <h3>{t("Acceptance is the first step")}</h3>
             <p>
-              <strong>{t("Queued")}</strong>
-              {t("means Relay360 has accepted your request.")}{" "}
-              <strong>{t("Submitted")}</strong>
               {t(
-                "means provider acceptance—or simulated acceptance in your local stack.",
+                "This is your original acceptance receipt. Check the current status to see what happened next.",
               )}
             </p>
-            <p>{t("Neither confirms delivery to the recipient.")}</p>
-            <Link to="/dashboard/guide">
-              {t("Understand delivery statuses")}
-              <ArrowUpRight size={14} />
-            </Link>
-          </div>
-        </aside>
+            <label>
+              {t("Message ID")}
+              <code className="message-id">{mutation.data.message_id}</code>
+            </label>
+            <div className="receipt-actions">
+              <CopyButton
+                text={mutation.data.message_id}
+                label={t("Copy ID")}
+              />
+              <Link
+                className="a360-button a360-button--primary"
+                to="/dashboard/lookup"
+                search={{ id: mutation.data.message_id }}
+              >
+                {t("Look up status")}
+                <ArrowRight size={14} />
+              </Link>
+            </div>
+          </Card>
+        )}
+        <div className="delivery-note">
+          <span className="icon-box">
+            <Radio size={19} />
+          </span>
+          <h3>{t("Acceptance is the first step")}</h3>
+          <p>
+            <strong>{t("Queued")}</strong>
+            {t("means Relay360 has accepted your request.")}{" "}
+            <strong>{t("Submitted")}</strong>
+            {t(
+              "means provider acceptance—or simulated acceptance in your local stack.",
+            )}
+          </p>
+          <p>{t("Neither confirms delivery to the recipient.")}</p>
+          <Link to="/dashboard/guide">
+            {t("Understand delivery statuses")}
+            <ArrowUpRight size={14} />
+          </Link>
+        </div>
       </div>
     </>
   );
@@ -1729,12 +1755,13 @@ function Landing() {
     <ThemeRoot
       defaultTheme="system"
       storageKey="relay360-theme"
+      paletteStorageKey="relay360-palette"
       className="relay-landing"
     >
       <header>
         <strong>Relay360</strong>
         <LocalePicker />
-        <ModeSwitcher label={t("Appearance")} />
+        <AppearancePicker label={t("Appearance")} />
         {customer.session.authenticated ? (
           <Link to="/dashboard">{t("Open dashboard")}</Link>
         ) : (
@@ -1875,13 +1902,34 @@ function Templates() {
 const settingsRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/settings",
-  component: WorkspaceSettings,
+  component: () => <WorkspaceSettings />,
 });
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     landingRoute,
     dashboardRoute.addChildren([
       settingsRoute,
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/members",
+        component: () => <WorkspaceSettings page="members" />,
+      }),
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/branding",
+        component: () => <WorkspaceSettings page="branding" />,
+      }),
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/domains",
+        component: () => <WorkspaceSettings page="domains" />,
+      }),
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/keys",
+        component: () => <WorkspaceSettings page="keys" />,
+      }),
+
       composeRoute,
       lookupRoute,
       guideRoute,

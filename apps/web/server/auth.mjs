@@ -310,6 +310,8 @@ export function createDashboardAuth(input = {}, dependencies = {}) {
         const response = await backend(session, "/dashboard/me");
         if (!response.ok) throw Error();
         const current = await response.json();
+        if (!session.workspace && current.personal_workspace)
+          session.workspace = current.personal_workspace;
         if (
           session.workspace &&
           !current.workspaces?.some(

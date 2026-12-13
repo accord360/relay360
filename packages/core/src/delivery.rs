@@ -49,6 +49,7 @@ pub struct DeliveryAttempt {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SubmissionOutcome {
+    Suppressed,
     Accepted { provider_message_id: String },
     RejectedRetryable,
     RejectedPermanent,

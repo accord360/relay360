@@ -189,12 +189,18 @@ function fixture(overrides = {}) {
         email: identity.email,
         email_verified: true,
       });
+    if (path === "/dashboard/workspaces/ws_" + "a".repeat(64))
+      return response({ role: "editor" });
     if (path === "/dashboard/me") {
       assert.equal(options.headers["x-relay-subject"], identity.sub);
       return response({
         user_id: "user-one",
         email: identity.email,
-        workspaces: [],
+        personal_workspace: "ws_" + "b".repeat(64),
+        workspaces: [
+          { id: "ws_" + "a".repeat(64), role: "editor" },
+          { id: "ws_" + "b".repeat(64), role: "owner" },
+        ],
       });
     }
     throw Error("unexpected request " + url);
@@ -277,6 +283,17 @@ test("code transaction requires browser binding, is one-use and issues an opaque
     ).status,
     403,
   );
+  assert.equal(response.body.workspace, "ws_" + "b".repeat(64));
+  const team = "ws_" + "a".repeat(64);
+  const switched = await call(f.auth, "/auth/workspace", {
+    method: "POST",
+    cookie: browserCookie,
+    origin: config.origin,
+    payload: { workspace: team },
+  });
+  assert.equal(switched.status, 200);
+  response = await call(f.auth, "/auth/session", { cookie: browserCookie });
+  assert.equal(response.body.workspace, team);
   f.setActive(false);
   response = await call(f.auth, "/auth/session", { cookie: browserCookie });
   assert.equal(response.body.authenticated, false);

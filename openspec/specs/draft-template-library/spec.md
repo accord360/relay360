@@ -47,11 +47,15 @@ Root SHALL render a public landing page. All dashboard pages MUST live under /da
 - **THEN** it redirects to /dashboard
 
 ### Requirement: Shared appearance control
-Relay360 SHALL consume an Auth360-inspired System/Light/Dark control owned by Accord360 UI, with persistence, system following and keyboard access.
+Relay360 SHALL use the shared Accord360 UI AppearancePicker with a keyboard-accessible Dark mode switch and Accent selector on the landing page and dashboard. Both roots SHALL share persisted mode and accent choices.
 
 #### Scenario: System preference
-- **WHEN** System is selected and the device appearance changes
-- **THEN** the shared theme follows the device and the saved preference remains System
+- **WHEN** the device appearance changes without an explicit mode override
+- **THEN** the shared theme follows the device
+
+#### Scenario: Saved appearance
+- **WHEN** a visitor enables dark mode and selects Indigo then reloads
+- **THEN** dark mode and Indigo remain active
 
 ### Requirement: Operational local identity
 The local Compose setup SHALL run a dedicated Auth360 API/UI/database and independent capture mail transport, provision the Relay360 directory/client and enable actual hosted sign-in on the running dashboard without replacing messaging storage or SMTP.
@@ -108,3 +112,18 @@ Compose SHALL list saved templates from the active workspace session, accept nam
 #### Scenario: Workspace sender is unprovisioned
 - **WHEN** a Local SMTP workspace has no matching approved sender/domain evidence
 - **THEN** existing authorization denies sending and Compose explains the required operator setup without changing tenant or falling back to another sender
+
+### Requirement: On-demand editor tools
+Relay360 SHALL give Compose and Email templates the available content width and offer request preview and saved template browsing in dismissible drawers.
+
+#### Scenario: Inspect a draft
+- **WHEN** the author opens request preview and dismisses it
+- **THEN** the draft remains unchanged and no message is sent
+
+#### Scenario: Browse templates
+- **WHEN** the author opens Browse templates and selects a saved template
+- **THEN** the drawer closes and the selected template opens in the editor
+
+#### Scenario: Keyboard dismissal
+- **WHEN** the author presses Escape in a drawer
+- **THEN** focus returns to the opening button

@@ -1,10 +1,9 @@
-export type Locale = "en" | "en-XA";
+export type Locale = "en" | "hi";
 export type Values = Record<string, string | number>;
 export const LOCALE_KEY: string;
 export const locales: Locale[];
 export function normalizeLocale(value: unknown): Locale;
 export function intlLocale(locale: string): string;
-export function pseudo(source: string): string;
 export function interpolate(source: string, values?: Values): string;
 export function translate(
   source: string,

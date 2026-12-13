@@ -1,3 +1,5 @@
+import { emailPreviewDocument } from "./email-preview";
+import { EditorDrawer } from "./editor-drawer";
 import { t, useLocale, formatNumber } from "./i18n";
 import {
   readLibrary,
@@ -9,6 +11,7 @@ import {
 import type { Branding } from "./customer";
 import {
   FileText,
+  FolderOpen,
   Plus,
   Save,
   RefreshCw,
@@ -18,7 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -112,15 +115,7 @@ export function TemplateEditor({
   );
   const busy = pendingAction !== null;
   const [filter, setFilter] = useState("");
-  const [libraryExpanded, setLibraryExpanded] = useState(
-    () => window.matchMedia("(min-width: 801px)").matches,
-  );
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 801px)");
-    const update = () => setLibraryExpanded(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
+  const browserPanel = useRef<HTMLDialogElement>(null);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState("");
   const [localDraftStored, setLocalDraftStored] = useState(false);
@@ -282,6 +277,7 @@ export function TemplateEditor({
     setError("");
   }
   function openDraft(next: EmailTemplate) {
+    browserPanel.current?.close();
     setDraft(next);
     setPreview(null);
     setNotice("");
@@ -300,6 +296,22 @@ export function TemplateEditor({
       .toLowerCase()
       .includes(filter.toLowerCase()),
   );
+  const refreshLibrary = (
+    <div className="library-tools">
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy || loading}
+        onClick={async () => {
+          setListError("");
+          await run("load");
+        }}
+      >
+        <RefreshCw size={14} />
+        {t("Refresh library")}
+      </Button>
+    </div>
+  );
   return (
     <div className="template-editor">
       <div className="workflow-heading">
@@ -315,10 +327,6 @@ export function TemplateEditor({
       </div>
       <div className="template-workbench">
         <Card className="template-library">
-          <div className="library-heading">
-            <h2>{t("Your templates")}</h2>
-            <span className="count-label">{formatNumber(items.length)}</span>
-          </div>
           {workspaceId && (
             <FormField label={t("Template library")}>
               <Select
@@ -372,99 +380,90 @@ export function TemplateEditor({
               </p>
             </div>
           </div>
-          <details
-            className="library-disclosure"
-            open={libraryExpanded}
-            onToggle={(event) => setLibraryExpanded(event.currentTarget.open)}
+          <Button
+            type="button"
+            variant="secondary"
+            aria-haspopup="dialog"
+            onClick={() => browserPanel.current?.showModal()}
           >
-            <summary>
-              {t("Browse templates ")}
-              <span>
-                {t("{count} saved", { count: formatNumber(items.length) })}
-              </span>
-            </summary>
-            <FormField label={t("Search templates")}>
-              <TextField
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder={t("Search by name or subject")}
-              />
-            </FormField>
-            <div
-              className="library-list"
-              aria-label={t("Template list")}
-              aria-busy={loading}
-            >
-              {loading ? (
-                <p className="library-empty" role="status">
-                  {t("Loading templates…")}
-                </p>
-              ) : listError ? (
-                <div className="library-empty">
-                  <p role="alert">{t(listError)}</p>
-                </div>
-              ) : visibleItems.length ? (
-                visibleItems.map((item) => (
-                  <button
-                    type="button"
-                    key={item.name}
-                    aria-pressed={draft.name === item.name}
-                    className={`template-list-item ${draft.name === item.name ? "selected" : ""}`}
-                    onClick={() => openDraft(item)}
-                  >
-                    <FileText size={17} />
-                    <span>
-                      <strong>{item.name}</strong>
-                      <small>{item.subject}</small>
-                    </span>
-                    <span className="template-format">
-                      {item.format === "html" ? "HTML" : t("Text")}
-                    </span>
-                  </button>
-                ))
-              ) : (
-                <div className="library-empty">
-                  <FileText size={25} />
-                  <h3>
-                    {filter
-                      ? t("No matching templates")
-                      : t("No templates yet")}
-                  </h3>
-                  <p>
-                    {filter
-                      ? t("Try another name or subject.")
-                      : t(
-                          "Create a reusable template, then find it here whenever you need it.",
-                        )}
-                  </p>
-                  {!filter && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => openDraft(blank)}
-                    >
-                      {t("Create a template")}
-                    </Button>
-                  )}
-                </div>
-              )}
+            <FolderOpen size={16} />
+            {t("Browse templates ")}
+            <span className="count-label">{formatNumber(items.length)}</span>
+          </Button>
+          {listError && (
+            <div className="library-error">
+              <span role="alert">{t(listError)}</span>
+              {refreshLibrary}
             </div>
-            <div className="library-tools">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy || loading}
-                onClick={async () => {
-                  setListError("");
-                  await run("load");
-                }}
-              >
-                <RefreshCw size={14} />
-                {t("Refresh library")}
-              </Button>
-            </div>
-          </details>
+          )}
         </Card>
+        <EditorDrawer panel={browserPanel} title={t("Your templates")}>
+          <FormField label={t("Search templates")}>
+            <TextField
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={t("Search by name or subject")}
+            />
+          </FormField>
+          <div
+            className="library-list"
+            aria-label={t("Template list")}
+            aria-busy={loading}
+          >
+            {loading ? (
+              <p className="library-empty" role="status">
+                {t("Loading templates…")}
+              </p>
+            ) : listError ? (
+              <div className="library-empty">
+                <p role="alert">{t(listError)}</p>
+              </div>
+            ) : visibleItems.length ? (
+              visibleItems.map((item) => (
+                <button
+                  type="button"
+                  key={item.name}
+                  aria-pressed={draft.name === item.name}
+                  className={`template-list-item ${draft.name === item.name ? "selected" : ""}`}
+                  onClick={() => openDraft(item)}
+                >
+                  <FileText size={17} />
+                  <span>
+                    <strong>{item.name}</strong>
+                    <small>{item.subject}</small>
+                  </span>
+                  <span className="template-format">
+                    {item.format === "html" ? "HTML" : t("Text")}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="library-empty">
+                <FileText size={25} />
+                <h3>
+                  {filter ? t("No matching templates") : t("No templates yet")}
+                </h3>
+                <p>
+                  {filter
+                    ? t("Try another name or subject.")
+                    : t(
+                        "Create a reusable template, then find it here whenever you need it.",
+                      )}
+                </p>
+                {!filter && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openDraft(blank)}
+                  >
+                    {t("Create a template")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+          {refreshLibrary}
+        </EditorDrawer>
         <div className="editor-column">
           <div className="editor-toolbar">
             <div>
@@ -525,13 +524,31 @@ export function TemplateEditor({
               </TabsList>
               <TabsContent value="build" forceMount hidden={tab !== "build"}>
                 <div className="template-fields">
-                  <FormField label={t("Template name")}>
-                    <TextField
-                      value={draft.name}
-                      onChange={(event) => change({ name: event.target.value })}
-                      placeholder="account-confirmation"
-                    />
-                  </FormField>
+                  <div className="template-metadata">
+                    <FormField label={t("Template name")}>
+                      <TextField
+                        value={draft.name}
+                        onChange={(event) =>
+                          change({ name: event.target.value })
+                        }
+                        placeholder="account-confirmation"
+                      />
+                    </FormField>
+                    <FormField label={t("Body format")}>
+                      <Select
+                        value={draft.format}
+                        onChange={(event) =>
+                          change({
+                            format: event.target
+                              .value as EmailTemplate["format"],
+                          })
+                        }
+                      >
+                        <option value="text">{t("Text")}</option>
+                        <option value="html">HTML</option>
+                      </Select>
+                    </FormField>
+                  </div>
                   <FormField label={t("Subject")}>
                     <TextField
                       value={draft.subject}
@@ -539,19 +556,6 @@ export function TemplateEditor({
                         change({ subject: event.target.value })
                       }
                     />
-                  </FormField>
-                  <FormField label={t("Body format")}>
-                    <Select
-                      value={draft.format}
-                      onChange={(event) =>
-                        change({
-                          format: event.target.value as EmailTemplate["format"],
-                        })
-                      }
-                    >
-                      <option value="text">{t("Text")}</option>
-                      <option value="html">HTML</option>
-                    </Select>
                   </FormField>
                   <FormField label={t("Template body")}>
                     <textarea
@@ -655,7 +659,9 @@ export function TemplateEditor({
                               title={t("Email preview")}
                               sandbox=""
                               referrerPolicy="no-referrer"
-                              srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">${currentPreview.result.content.body}`}
+                              srcDoc={emailPreviewDocument(
+                                currentPreview.result.content.body,
+                              )}
                             />
                           ) : (
                             <pre>{currentPreview.result.content.body}</pre>

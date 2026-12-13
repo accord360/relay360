@@ -1,9 +1,10 @@
+import hindi from "./locales/hi.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
 import english from "./locales/en.json" with { type: "json" };
 import {
   translate,
-  pseudo,
+  locales,
   instant,
   number,
   readLocale,
@@ -13,40 +14,43 @@ import {
 } from "./i18n-core.mjs";
 
 test("English default, unsupported locale and missing translations safely fall back", () => {
+  assert.deepEqual(locales, ["en", "hi"]);
+  assert.equal(normalizeLocale("en-XA"), "en");
   assert.equal(normalizeLocale("fr"), "en");
   assert.equal(translate("Sign in"), "Sign in");
   assert.equal(translate("Sign in", "unconfigured"), "Sign in");
-  assert.equal(translate("Sign in", "en-XA", {}, {}), "Sign in");
-  assert.equal(translate("constructor", "en-XA"), "constructor");
-  assert.equal(translate("toString", "en-XA", {}, {}), "toString");
+  assert.equal(translate("Sign in", "hi", {}, {}), "Sign in");
+  assert.equal(translate("constructor", "hi"), "constructor");
+  assert.equal(translate("toString", "hi", {}, {}), "toString");
   assert.equal(
-    translate("Provider diagnostic with no catalog entry", "en-XA"),
+    translate("Provider diagnostic with no catalog entry", "hi"),
     "Provider diagnostic with no catalog entry",
   );
   for (const [key, value] of Object.entries(english)) {
     assert.equal(typeof value, "string");
     assert.equal(translate(key), value);
-    assert.match(translate(key, "en-XA"), /⟦/);
+    assert.equal(translate(key, "hi"), hindi[key]);
+    const slots = (text) => (text.match(/{\w+}/g) ?? []).sort();
+    assert.deepEqual(slots(hindi[key]), slots(key));
   }
 });
 test("interpolation transforms only catalog text, preserving customer content and credentials", () => {
   const key = "Copy this API key now. It will not be shown again.\n{key}";
   const privateValue = "fixture$<NOT-HTML>&{unknown}";
   const source = translate(key, "en", { key: privateValue });
-  const result = translate(source, "en-XA");
+  const result = translate(source, "hi");
   assert.ok(result.includes(privateValue));
-  assert.ok(result.startsWith("⟦"));
+  assert.ok(result.startsWith("API कुंजी"));
   assert.equal(translate(source, "en"), source);
-  assert.ok(pseudo("Hello {name}").includes("{name}"));
   assert.equal(
-    translate("Revoke {name}", "en-XA", { name: "ACME <script>" }).includes(
+    translate("Revoke {name}", "hi", { name: "ACME <script>" }).includes(
       "ACME <script>",
     ),
     true,
   );
   assert.equal(
-    translate("Value for {name}", "en-XA"),
-    pseudo("Value for {name}"),
+    translate("Value for {name}", "hi"),
+    "{name} का मान",
   );
 });
 test("locale storage failures and invalid preferences are harmless", () => {
@@ -60,15 +64,15 @@ test("locale storage failures and invalid preferences are harmless", () => {
   };
   assert.equal(readLocale(unavailable), "en");
   assert.equal(readLocale({ getItem: () => "de" }), "en");
-  assert.equal(writeLocale(unavailable, "en-XA"), "en-XA");
+  assert.equal(writeLocale(unavailable, "hi"), "hi");
   const stored = new Map();
   const storage = {
     getItem: (key) => stored.get(key),
     setItem: (key, value) => stored.set(key, value),
   };
-  writeLocale(storage, "en-XA");
-  assert.equal(stored.get(LOCALE_KEY), "en-XA");
-  assert.equal(readLocale(storage), "en-XA");
+  writeLocale(storage, "hi");
+  assert.equal(stored.get(LOCALE_KEY), "hi");
+  assert.equal(readLocale(storage), "hi");
 });
 test("same instant rolls date across explicit IANA zones without modifying its value", () => {
   const value = "2026-01-01T00:30:00Z";

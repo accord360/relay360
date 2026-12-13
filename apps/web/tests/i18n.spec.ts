@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { translate } from "../src/i18n-core.mjs";
-const p = (source: string) => translate(source, "en-XA");
+const p = (source: string) => translate(source, "hi");
 const workspace = "ws_" + "a".repeat(64);
 async function fixture(page: Page) {
   const requests: any[] = [];
@@ -74,19 +74,19 @@ test("public preference persists, updates metadata/accessibility and unsupported
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page
     .getByRole("combobox", { name: "Language", exact: true })
-    .selectOption("en-XA");
+    .selectOption("hi");
   await expect(
     page.getByRole("link", { name: p("Sign in"), exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     p("Your application email."),
   );
-  await expect(page.locator("html")).toHaveAttribute("lang", "en-XA");
+  await expect(page.locator("html")).toHaveAttribute("lang", "hi");
   await expect(page).toHaveTitle(p("Relay360 · Messaging console"));
   await page.reload();
   await expect(
     page.getByRole("combobox", { name: p("Language"), exact: true }),
-  ).toHaveValue("en-XA");
+  ).toHaveValue("hi");
   await page.evaluate(() =>
     localStorage.setItem("relay360.locale.v1", "unsupported"),
   );
@@ -114,7 +114,7 @@ test("storage denial still permits in-memory locale selection", async ({
   await page.goto("/");
   await page
     .getByRole("combobox", { name: "Language", exact: true })
-    .selectOption("en-XA");
+    .selectOption("hi");
   await expect(
     page.getByRole("link", { name: p("Sign in"), exact: true }),
   ).toBeVisible();
@@ -134,7 +134,7 @@ test("locale switches preserve compose state, workspace identity and exact API p
   const idempotency = await page.getByLabel("Idempotency key").inputValue();
   await page
     .getByRole("combobox", { name: "Language", exact: true })
-    .selectOption("en-XA");
+    .selectOption("hi");
   await expect(page.getByLabel(p("Subject"), { exact: true })).toHaveValue(
     "Customer-owned subject Ω",
   );
@@ -160,7 +160,7 @@ test("locale switches preserve compose state, workspace identity and exact API p
     content: { type: "text" },
   });
   expect(requests[0].payload.content.body).toContain("Hello Ada,");
-  expect(JSON.stringify(requests[0])).not.toContain("⟦");
+  expect(JSON.stringify(requests[0])).not.toMatch(/[\u0900-\u097f]/);
 });
 
 test("template controls, stored local errors, guide and workspace fields follow locale without translating drafts", async ({
@@ -188,7 +188,7 @@ test("template controls, stored local errors, guide and workspace fields follow 
   );
   await page
     .getByRole("combobox", { name: "Language", exact: true })
-    .selectOption("en-XA");
+    .selectOption("hi");
   await expect(
     page.getByLabel(p("Template name"), { exact: true }),
   ).toHaveValue("unchanged-draft");
@@ -210,9 +210,13 @@ test("template controls, stored local errors, guide and workspace fields follow 
     .click();
   await expect(
     page.getByRole("heading", {
-      name: translate("{workspace} settings", "en-XA", { workspace: "Acme Ω" }),
+      name: translate("{workspace} settings", "hi", { workspace: "Acme Ω" }),
     }),
   ).toBeVisible();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: p("Email branding"), exact: true })
+    .click();
   await expect(page.getByLabel(p("Default sender email"))).toHaveValue(
     "sender@example.test",
   );
@@ -301,23 +305,30 @@ for (const sample of [
       ).toContain(detected);
       await page
         .getByRole("combobox", { name: "Language", exact: true })
-        .selectOption("en-XA");
+        .selectOption("hi");
       await expect(page.getByTestId("last-checked")).toHaveText(
-        sample.expected,
+        await page.evaluate(
+          (at) =>
+            new Intl.DateTimeFormat("hi", {
+              dateStyle: "medium",
+              timeStyle: "long",
+            }).format(new Date(at)),
+          sample.at,
+        ),
       );
     } finally {
       await context.close();
     }
   });
 
-test("pseudolocale remains usable on narrow public and template screens", async ({
+test("Hindi remains usable on narrow public and template screens", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page
     .getByRole("combobox", { name: "Language", exact: true })
-    .selectOption("en-XA");
+    .selectOption("hi");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(391);

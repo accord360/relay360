@@ -65,15 +65,54 @@ async fn role(
         serde_json::from_value(json!(row.get::<_, String>(1)))?,
     ))
 }
+async fn insert_workspace(
+    tx: &Transaction<'_>,
+    user: &str,
+    name: &str,
+) -> Result<String, WorkspaceError> {
+    let id = format!("ws_{}", secret()?);
+    tx.execute(
+        "INSERT INTO workspaces(id,name,branding) VALUES($1,$2,$3)",
+        &[&id, &name, &serde_json::to_string(&Branding::default())?],
+    )
+    .await?;
+    tx.execute(
+        "INSERT INTO workspace_members(workspace,user_id,role) VALUES($1,$2,'owner')",
+        &[&id, &user],
+    )
+    .await?;
+    Ok(id)
+}
 impl PostgresStore {
     pub async fn customer_me(&self, identity: &CustomerIdentity) -> Result<Value, WorkspaceError> {
         let mut client = self.client().await?;
         let tx = client.transaction().await?;
+        // The identity upsert locks this user until commit, including across API replicas.
         let id = user(&tx, identity).await?;
+        let personal: String = match tx
+            .query_opt(
+                "SELECT workspace FROM personal_workspaces WHERE user_id=$1",
+                &[&id],
+            )
+            .await?
+        {
+            Some(row) => row.get(0),
+            None => {
+                let workspace = insert_workspace(&tx, &id, "Personal Workspace").await?;
+                tx.execute(
+                    "INSERT INTO personal_workspaces(user_id,workspace) VALUES($1,$2)",
+                    &[&id, &workspace],
+                )
+                .await?;
+                workspace
+            }
+        };
         let rows=tx.query("SELECT w.id,w.name,m.role FROM workspaces w JOIN workspace_members m ON m.workspace=w.id WHERE m.user_id=$1 ORDER BY w.name,w.id", &[&id]).await?;
         let workspaces:Vec<Value>=rows.iter().map(|r|json!({"id":r.get::<_,String>(0),"name":r.get::<_,String>(1),"role":r.get::<_,String>(2)})).collect();
         tx.commit().await?;
-        Ok(json!({"user_id":id,"email":identity.email,"workspaces":workspaces}))
+        Ok(
+            json!({"user_id":id,"email":identity.email,"workspaces":workspaces,"personal_workspace":personal}),
+        )
     }
     pub async fn create_workspace(
         &self,
@@ -86,21 +125,7 @@ impl PostgresStore {
         let mut client = self.client().await?;
         let tx = client.transaction().await?;
         let user = user(&tx, identity).await?;
-        let id = format!("ws_{}", secret()?);
-        tx.execute(
-            "INSERT INTO workspaces(id,name,branding) VALUES($1,$2,$3)",
-            &[
-                &id,
-                &name.trim(),
-                &serde_json::to_string(&Branding::default())?,
-            ],
-        )
-        .await?;
-        tx.execute(
-            "INSERT INTO workspace_members(workspace,user_id,role) VALUES($1,$2,'owner')",
-            &[&id, &user],
-        )
-        .await?;
+        let id = insert_workspace(&tx, &user, name.trim()).await?;
         tx.commit().await?;
         Ok(json!({"id":id,"name":name.trim(),"role":"owner"}))
     }

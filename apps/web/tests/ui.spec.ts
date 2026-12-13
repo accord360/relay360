@@ -212,6 +212,11 @@ test("public landing and anonymous frontend routes never render dashboard conten
     "/dashboard",
     "/dashboard/templates",
     "/dashboard/settings",
+    "/dashboard/settings/members",
+    "/dashboard/settings/branding",
+    "/dashboard/settings/domains",
+    "/dashboard/settings/keys",
+
     "/templates",
     "/not-a-page",
   ]) {
@@ -248,6 +253,7 @@ test("workspace templates save using only the customer session and viewers remai
     .click();
   await expect(page.getByRole("status")).toContainText("saved to workspace");
   await page.reload();
+  await page.getByRole("button", { name: /^Browse templates/ }).click();
   await page
     .locator(".template-list-item")
     .filter({ hasText: "welcome" })
@@ -306,6 +312,7 @@ test("browser library saves, reopens and edits after reload without a key or ten
     "Local {{name}}",
   );
   await page.getByRole("button", { name: "New template", exact: true }).click();
+  await page.getByRole("button", { name: /^Browse templates/ }).click();
   await page
     .locator(".template-list-item")
     .filter({ hasText: "local-welcome" })
@@ -374,7 +381,7 @@ test("three shared editor tabs preserve inputs and render the current unsaved re
     page.getByRole("tab", { name: "Request body", exact: true }),
   ).toBeFocused();
 });
-test("appearance popover supports three modes, persistence, system following and keyboard", async ({
+test("appearance popover supports system defaults, keyboard toggling and saved accents", async ({
   page,
 }) => {
   await page.goto("/");
@@ -384,31 +391,27 @@ test("appearance popover supports three modes, persistence, system following and
     root.evaluate((el) =>
       getComputedStyle(el).getPropertyValue("--a360-surface"),
     );
-  await page.getByRole("button", { name: "Appearance", exact: true }).click();
-  for (const name of ["System", "Light", "Dark"]) {
-    await expect(page.getByRole("radio", { name, exact: true })).toBeVisible();
-  }
-  await page.getByRole("radio", { name: "Dark", exact: true }).click();
-  await expect(root).toHaveAttribute("data-accord-theme", "dark");
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: "Appearance", exact: true }),
-  ).toBeFocused();
-  await page.reload();
-  await expect(root).toHaveAttribute("data-accord-theme", "dark");
-  await page
-    .getByRole("button", { name: "Appearance", exact: true })
-    .press("Enter");
-  await page.getByRole("radio", { name: "System", exact: true }).click();
   const light = await surface();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect.poll(surface).not.toBe(light);
-  await page.getByRole("radio", { name: "System", exact: true }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(
-    page.getByRole("radio", { name: "Light", exact: true }),
-  ).toHaveAttribute("data-state", "checked");
+  await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(surface).toBe(light);
+  const trigger = page.getByRole("button", { name: "Appearance", exact: true });
+  const toggle = page.getByRole("switch", { name: "Dark mode" });
+  const accent = page.getByRole("combobox", { name: "Accent" });
+  await trigger.click();
+  await toggle.press("Space");
+  await expect(toggle).toBeChecked();
+  await accent.selectOption("indigo");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await page.reload();
+  await expect(root).toHaveAttribute("data-accord-theme", "dark");
+  await expect(root).toHaveAttribute("data-accord-palette", "indigo");
+  await trigger.press("Enter");
+  await expect(accent).toHaveValue("indigo");
+  await toggle.click();
+  await expect(root).toHaveAttribute("data-accord-theme", "light");
 });
 
 test("browser storage failure does not claim a template was saved", async ({
@@ -480,12 +483,14 @@ test("templates are discovered automatically, filterable, and retry preserves th
   await expect(page.getByLabel("Template body", { exact: true })).toHaveValue(
     "Keep this unsaved draft",
   );
+  await page.getByRole("button", { name: /^Browse templates/ }).click();
   await page.getByLabel("Search templates").fill("password");
   await expect(page.locator(".template-list-item")).toHaveCount(1);
   await page.locator(".template-list-item").click();
   await expect(page.getByLabel("Template name", { exact: true })).toHaveValue(
     "password-reset",
   );
+  await page.getByRole("button", { name: /^Browse templates/ }).click();
   await page.getByLabel("Search templates").fill("no-match");
   await expect(
     page.getByText("No matching templates", { exact: true }),
@@ -548,6 +553,7 @@ test("refined templates stay usable in light, dark and narrow layouts", async ({
     }),
   );
   await page.goto("/dashboard/templates");
+  await page.getByRole("button", { name: /^Browse templates/ }).click();
   await page.locator(".template-list-item").first().click();
   await expect(
     page.getByRole("button", { name: "Save template", exact: true }),
@@ -557,7 +563,12 @@ test("refined templates stay usable in light, dark and narrow layouts", async ({
     fullPage: true,
   });
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
-  await page.getByRole("radio", { name: "Dark", exact: true }).click();
+  await page.getByRole("switch", { name: "Dark mode" }).click();
+  await page.getByRole("combobox", { name: "Accent" }).selectOption("indigo");
+  await expect(page.locator(".relay-app")).toHaveAttribute(
+    "data-accord-palette",
+    "indigo",
+  );
   await page.keyboard.press("Escape");
   await expect(page.locator(".relay-app")).toHaveAttribute(
     "data-accord-theme",
@@ -591,7 +602,15 @@ test("refined templates stay usable in light, dark and narrow layouts", async ({
   await expect(
     page.getByRole("button", { name: "Save template", exact: true }),
   ).toBeInViewport();
-  await expect(page.locator(".library-disclosure")).not.toHaveAttribute("open");
+  const browse = page.getByRole("button", { name: /^Browse templates/ });
+  await browse.click();
+  const drawer = page.getByRole("dialog", { name: "Your templates" });
+  await expect(drawer).toBeVisible();
+  expect(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await expect(browse).toBeFocused();
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
@@ -599,6 +618,20 @@ test("refined templates stay usable in light, dark and narrow layouts", async ({
   await page
     .getByRole("button", { name: "Close navigation", exact: true })
     .click();
+});
+
+test("workspace switching stays in the sidebar when workspace access is expanded", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.goto("/dashboard/settings");
+  const access = page.locator(".workspace-management");
+  await access.locator("summary").click();
+  await expect(access.getByLabel("New workspace name")).toBeVisible();
+  await expect(access.getByLabel("Team invitation code")).toBeVisible();
+  await expect(access.getByRole("combobox")).toHaveCount(0);
+  const sidebar = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(sidebar.getByLabel("Switch workspace")).toHaveValue(workspace);
 });
 
 test("workspace switching clears the old library and restores workspace drafts", async ({
@@ -917,4 +950,82 @@ test("saved template viewers can preview but cannot queue, and exact uncertain r
     viewer.getByRole("button", { name: "Queue message", exact: true }),
   ).toBeDisabled();
   await context.close();
+});
+
+test("request preview opens on demand without submitting or resetting the draft", async ({
+  page,
+}) => {
+  const { requests } = await fixture(page);
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Load local example" }).click();
+  const subject = page.getByLabel("Subject", { exact: true });
+  await subject.fill("Keep this subject");
+  const trigger = page.getByRole("button", { name: "Request preview" });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await trigger.click();
+    const drawer = page.getByRole("dialog", { name: "Request preview" });
+    await expect(drawer.locator("pre")).toContainText("Keep this subject");
+    expect(
+      await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await drawer.getByRole("button", { name: "Close" }).click();
+    await expect(trigger).toBeFocused();
+    await expect(subject).toHaveValue("Keep this subject");
+  }
+  expect(requests).toHaveLength(0);
+});
+
+test("workspace submenu opens independent settings pages", async ({ page }) => {
+  await fixture(page);
+  await page.goto("/dashboard/settings");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(page.locator(".workspace-tile")).toHaveCount(4);
+  await expect(page.getByLabel("Default sender email")).toHaveCount(0);
+  await page.screenshot({ path: "/tmp/relay-workspace-overview.png" });
+  for (const [path, title] of [
+    ["members", "Workspace members"],
+    ["branding", "Email branding"],
+    ["domains", "Sending domains"],
+    ["keys", "Programmatic API keys"],
+  ]) {
+    await nav.getByRole("link", { name: title, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp("/settings/" + path + "$"));
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(title);
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".workspace-settings > .a360-card")).toHaveCount(
+      1,
+    );
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page
+    .getByRole("link", { name: "Sending domains", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Sending domains" }),
+  ).toBeVisible();
+});
+test("viewers only see read-only branding and cannot enter management pages", async ({
+  page,
+}) => {
+  await fixture(page, "viewer");
+  await page.goto("/dashboard/settings/branding");
+  await expect(page.getByLabel("Default sender email")).toBeDisabled();
+  await expect(
+    page.getByRole("link", { name: "Programmatic API keys" }),
+  ).toHaveCount(0);
+  for (const path of ["keys", "members", "domains"]) {
+    await page.goto("/dashboard/settings/" + path);
+    await expect(page.getByRole("alert")).toContainText(
+      "Workspace access is not permitted.",
+    );
+    await expect(page.locator(".workspace-settings form")).toHaveCount(0);
+  }
 });

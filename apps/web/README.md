@@ -1,6 +1,6 @@
 # Relay360 dashboard
 
-A React + Vite application with TanStack Router and Query, backed by Relay360's existing message submission and status APIs. The UI uses the actual `@accord360/ui` package for its shadcn-based console shell, navigation, cards, buttons, fields, badges and emerald light/dark/system themes, ModeSwitcher and accessible tabs. Auth360 provides a separate Customer Identity runtime for optional hosted customer sign-in; its source and workspace packages are not copied or imported into the React app.
+A React + Vite application with TanStack Router and Query, backed by Relay360's existing message submission and status APIs. The UI uses the actual `@accord360/ui` package for its shadcn-based console shell, navigation, cards, buttons, fields, badges and shared theme palettes, AppearancePicker and accessible tabs. Auth360 provides a separate Customer Identity runtime for optional hosted customer sign-in; its source and workspace packages are not copied or imported into the React app.
 
 The routing/data setup follows the current official [TanStack Router code-based quickstart](https://tanstack.com/router/latest/docs/framework/react/examples/quickstart) and [TanStack Query React documentation](https://tanstack.com/query/latest/docs/framework/react/overview), checked during implementation.
 
@@ -36,15 +36,15 @@ Production local host: `npm run build && npm start`. It serves the compiled SPA 
 - SMS: sender alias, one E.164 phone number and text body.
 - Immutable first-attempt payload/key, disabled automatic send retries, explicit same-request retry and a new-message reset.
 - Original queued receipt, copyable message ID and current status lookup. Queued and submitted never claim recipient delivery. Queued/unknown lookup polls at most ten times and never resends.
-- API validation/auth/policy/not-found/conflict/unavailable errors; disconnected, empty, pending and successful states; responsive navigation and persistent System/Light/Dark appearance.
+- API validation/auth/policy/not-found/conflict/unavailable errors; disconnected, empty, pending and successful states; responsive navigation and system appearance by default with persistent dark mode and accent choices.
 
-Customer mode adds hosted signup/sign-in, workspace onboarding/selection, roles, team invitations, key management, branding and domain DNS instructions in Workspace settings. Email templates support listing, editing and isolated HTML preview. Sender IDs still come from operator configuration. Billing, delivery history, usage dashboards and bounce handling remain outside this implementation; delivery callbacks/reconciliation remain absent.
+Customer mode adds hosted signup/sign-in, automatic Personal Workspace creation and team workspace selection, roles, team invitations, key management, branding and domain DNS instructions in the Workspace sidebar group. The settings overview at `/dashboard/settings` links to dedicated `/members`, `/branding`, `/domains` and `/keys` subpages. Editors and viewers can inspect email branding. Management pages require an owner or admin. Email templates support listing, editing and isolated HTML preview. Sender IDs still come from operator configuration. Billing, delivery history, usage dashboards and bounce handling remain outside this implementation; delivery callbacks/reconciliation remain absent.
 
 ## Shared UI source of truth and releases
 
 Source: the separate **Accord360 UI** repository at `/Users/akshaypc/Developer/accord360-ui`. Its gallery and shadcn primitives are owned there. Relay360 has no parallel shadcn setup or shared component/theme source. Its CSS is limited to messaging workflow layout and references the library's tokens.
 
-`package.json` pins the published private **`@accord360/ui@0.5.0`**, from [the verified release](https://github.com/accord360/accord360-ui/releases/tag/v0.5.0). `apps/web/.npmrc` routes only `@accord360` to `https://npm.pkg.github.com`; other packages use the normal npm registry. The lockfile pins the official package URL and integrity. There is no vendored archive, sibling source alias, or copied shared CSS/control implementation.
+`package.json` pins the published private **`@accord360/ui@0.6.0`**, from [the verified release](https://github.com/accord360/accord360-ui/releases/tag/v0.6.0). `apps/web/.npmrc` routes only `@accord360` to `https://npm.pkg.github.com`; other packages use the normal npm registry. The lockfile pins the official package URL and integrity. There is no vendored archive, sibling source alias, or copied shared CSS/control implementation.
 
 Local authentication belongs in a per-user npm configuration outside this repository. Supply a token with `read:packages` and access to this private package; do not put it in source, root `.env`, shell history, screenshots or logs. A user-level npm config can reference a securely supplied environment variable:
 
@@ -64,7 +64,7 @@ docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -f apps/web/Dockerfile -t
 
 Alternatively, use `--secret id=npmrc,src="$HOME/.npmrc"` for an existing npm login, or an outside-repository private token file with `--secret id=npm_token,src=/private/path/token`. It is read only during dependency installation; npm auth configuration lives in a tmpfs mount. No token is passed as a build ARG, image ENV, copied file, runtime setting or persistent layer. Lifecycle scripts are disabled during credentialed installs. `npm run build` and later browser steps do not receive the package credential. The final image copies only the compiled dashboard and server.
 
-Existing screens consume shared ConsoleShell/navigation, Button/Card/fields/badges, ThemeRoot/ModeSwitcher and Tabs/TabsList/TabsTrigger/TabsContent. The language picker now uses the published LanguageSwitcher. SharedUIProvider supplies the app's current English/pseudo locale and messages to shared controls and portals; Relay360 retains its existing catalogs, locale persistence, browser IANA time-zone formatting, draft inputs, branding and authorization. No new palette picker is added.
+Existing screens consume shared ConsoleShell/navigation, Button/Card/fields/badges, ThemeRoot/AppearancePicker and Tabs/TabsList/TabsTrigger/TabsContent. The language picker now uses the published LanguageSwitcher. SharedUIProvider supplies the app's current English/Hindi locale and messages to shared controls and portals; Relay360 retains its existing catalogs, locale persistence, browser IANA time-zone formatting, draft inputs, branding and authorization. The landing page and dashboard share the same Dark mode switch and Accent menu through AppearancePicker.
 
 ## Verification
 
@@ -87,4 +87,4 @@ The editor tabs are Build, Preview and Request body. Unsaved content drives both
 
 For the common production Customer Identity service selected at `https://auth.accord360cloud.com`, use [offline shared-identity preparation](../../docs/SHARED_IDENTITY.md) and the separate `docker-compose.dashboard.yml` overlay. Confirm the actual issuer and distinct Relay360 client; do not reuse the local identity network or Auth360 platform client. Nothing is activated by the preparer.
 
-Customer UI locale selection, catalog maintenance and browser IANA time-zone formatting are documented in [Localization](../../docs/LOCALIZATION.md). English remains the default; Pseudo (test) is for coverage/layout verification. `npm test` includes the locale runtime tests and catalog audit; `npm run test:e2e -- tests/i18n.spec.ts` checks the rendered locale and viewer-zone contract.
+Customer UI locale selection, catalog maintenance and browser IANA time-zone formatting are documented in [Localization](../../docs/LOCALIZATION.md). The only options are English (default) and Hindi. `npm test` includes the locale runtime tests and catalog audit; `npm run test:e2e -- tests/i18n.spec.ts` checks the rendered locale and viewer-zone contract.

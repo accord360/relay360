@@ -81,7 +81,7 @@ export function LocalePicker() {
         onValueChange={setLocale}
         options={[
           { value: "en", label: "English", lang: "en" },
-          { value: "en-XA", label: "Pseudo (test)", lang: "en-XA" },
+          { value: "hi", label: "हिन्दी", lang: "hi" },
         ]}
       />
     </span>

@@ -1,6 +1,6 @@
 # Customer UI localization and viewer time
 
-Relay360's application-owned React UI supports English (`en`, default) and an expanded accented test locale (`en-XA`, **Pseudo (test)**). No production translation language was requested or shipped. The Language selector is available on the public home page and in dashboard header actions. It stores only the locale ID under `relay360.locale.v1`; invalid preferences default to English. If storage is denied, selection works in memory. Changes rerender the existing application without remounting the router, clearing drafts or changing workspace/session authority.
+Relay360 offers only English (`en`, default) and Hindi (`hi`). The Language selector is available on the public home page and in dashboard header actions. It stores only the locale ID under `relay360.locale.v1`; invalid preferences default to English. If storage is denied, selection works in memory. Changes rerender the existing application without remounting the router, clearing drafts or changing workspace/session authority.
 
 ## Coverage and ownership
 
@@ -17,17 +17,17 @@ Legacy links reach these same dashboard screens. The fixture preview uses the sa
 
 Customer-authored names, template subjects/bodies/values, branding/footer, recipients, credentials, URLs, IDs, enum values, HTTP examples and queued request bodies remain data. Locale selection does not translate, rewrite or resubmit them. Server-rendered email previews remain authoritative. Known application auth/proxy messages and client error/help messages are in the catalog; unknown backend/provider/browser diagnostics pass through verbatim rather than guessing a translation or changing the API contract.
 
-The published `@accord360/ui@0.5.0` package owns the appearance popover, System/Light/Dark choices, shell navigation copy and LanguageSwitcher. Relay360's SharedUIProvider supplies the selected locale and shared-message pseudolocalization using the existing host formatter; controls and portals therefore follow the app preference. App catalogs, locale storage and viewer time-zone rules remain Relay360-owned. No component or library styling is copied. The hosted Auth360 sign-in/signup/recovery UI and direct server JSON diagnostics are separate surfaces, not translated by the SPA. Browser-native validation text follows browser settings. RTL and linguistic review are not established by the test locale.
+The published `@accord360/ui@0.6.0` package owns the Appearance picker, shell navigation and LanguageSwitcher. Relay360 supplies Hindi messages through SharedUIProvider for controls and portals. Hosted Auth360 pages, direct server diagnostics and browser-native validation are separate surfaces.
 
 ## Message catalogs
 
-`apps/web/src/locales/en.json` is the application-owned English source catalog. English source text is the message ID (gettext-style); translated values belong in catalogs rather than shared components. `t(source, values)` resolves the current locale, uses English for missing entries, and inserts named placeholders **after** translation. Unknown diagnostic text is preserved. Pseudolocalization expands/accent-marks catalog text while leaving inserted values intact. It is a test tool, not a translation.
+`apps/web/src/locales/en.json` is the application-owned English source catalog. English source text is the message ID (gettext-style); translated values belong in catalogs rather than shared components. `t(source, values)` resolves the current locale, uses English for missing entries, and inserts named placeholders **after** translation. Unknown diagnostic text is preserved.
 
 Use complete messages with named fields, such as `t("{workspace} settings", { workspace: name })`. Render customer content directly. Local errors and notices retain English source text in state and are localized at display time, so switching language also updates an existing error. `sourceText` creates English interpolated notices; the resolver recognizes only explicit catalog templates and reconstructs their named values without keeping a credential cache. Existing rich JSX prose uses catalogued text segments around markup/code; future languages may require restructuring those into richer messages for natural word order.
 
 Every component that renders translated text subscribes with `useLocale()`. Add a source key and its English value when adding copy. `node scripts/check-i18n.mjs` (from `apps/web`) checks literal references, static label/status descriptors, local error messages, rendered JSX, accessible display attributes and direct browser-default `toLocale*` calls. `--write` adds missing literal references for review; it does not infer new languages or translate customer data. The audit is deliberately not a proof that arbitrary dynamic server strings are translated.
 
-To add a real language later, provide a reviewed catalog, register its supported locale and catalog selection in `i18n-core.mjs`, map its Intl locale, add shared-message overrides in SharedUIProvider and a LanguageSwitcher option, and test interpolation, plurals, layout and accessibility. The current `en-XA` formatter maps to English. Missing translated entries fall back to English; tests exercise partial-catalog fallback. No third-party translation service or dependency is introduced.
+Keep `apps/web/src/locales/hi.json` aligned with the English keys and named placeholders. Shared control translations live in `src/shared-ui.tsx`. Browser formatting uses the selected locale and the viewer's time zone.
 
 ## Date/time audit and contract
 

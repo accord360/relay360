@@ -15,7 +15,7 @@ const technical = new Set([
   "SMS",
   "WhatsApp",
   "English",
-  "Pseudo (test)",
+  "हिन्दी",
 ]);
 const attrs = new Set([
   "aria-label",
