@@ -58,6 +58,7 @@ test("private frontend route matrix and legacy compatibility fail closed", async
     "/api/v1/messages",
     "/assets/app.js",
     "/favicon.svg",
+    "/favicon-dark.svg",
   ])
     assert.equal((await result(path, false)).handled, false);
 });

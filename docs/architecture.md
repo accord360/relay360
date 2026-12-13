@@ -57,7 +57,7 @@ The removed SQLite prototype has no retained backend or automatic data migration
 
 ## Browser console
 
-The full profile also serves `apps/web`: React, TanStack Router/Query and the actual shadcn-based `@accord360/ui` distribution artifact. Shared UI/theme source remains in the sibling Accord360 UI project; Relay360 pins published @accord360/ui 0.5.0 from GitHub Packages with its registry URL and integrity in the lockfile; private npm authentication is confined to installs and ephemeral BuildKit secrets. The proxy permits only existing message POST/GET routes and forwards the caller’s tab-memory bearer key. It has no server API key, provider credential or database connection. The UI introduces no accounts/history/usage API and does not change runtime responsibilities.
+The full profile also serves `apps/web`: React, TanStack Router/Query and the actual shadcn-based `@accord360/ui` distribution artifact. Shared UI/theme source remains in the sibling Accord360 UI project; Relay360 pins the @accord360/ui 0.7.0 release archive with integrity in the lockfile; private npm authentication is confined to installs and ephemeral BuildKit secrets. The proxy permits only existing message POST/GET routes and forwards the caller’s tab-memory bearer key. It has no server API key, provider credential or database connection. The UI introduces no accounts/history/usage API and does not change runtime responsibilities.
 
 ## Customer identity and workspace authority
 

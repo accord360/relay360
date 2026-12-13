@@ -7,10 +7,10 @@ Consume the published shared Accord360 UI package with secure private-registry b
 ## Requirements
 
 ### Requirement: Published dependency
-The dashboard SHALL declare exact @accord360/ui 0.6.0 from the configured GitHub Packages scope with published integrity and no local-archive fallback.
+The dashboard SHALL pin the shared @accord360/ui 0.7.0 release with lockfile integrity, using the repository release archive until registry publication.
 #### Scenario: Clean authorized install
-- **WHEN** a caller has package-read access and runs the normal install
-- **THEN** the shared package is resolved through GitHub Packages rather than vendor files
+- **WHEN** the web build installs dependencies
+- **THEN** it uses the pinned package without a sibling checkout
 
 ### Requirement: Build-only credentials
 Package credentials MUST be confined to installation and ephemeral BuildKit secrets and MUST NOT enter source, image layers or runtime configuration.
@@ -23,3 +23,12 @@ The dashboard SHALL use shared components for existing editor tabs and appearanc
 #### Scenario: Switch editor and appearance modes
 - **WHEN** a signed-in author switches Build, Preview, Request body or appearance/locale controls
 - **THEN** the current inputs and authorization remain intact and shared controls use the host locale
+
+### Requirement: Product presentation
+The web app SHALL provide bilingual email examples and consistent theme-aware branding across the landing page and console.
+#### Scenario: Reduced motion
+- **WHEN** a visitor requests reduced motion
+- **THEN** the routing illustration remains static
+#### Scenario: System appearance
+- **WHEN** a visitor selects system mode and changes device appearance
+- **THEN** the logo and favicon follow the device

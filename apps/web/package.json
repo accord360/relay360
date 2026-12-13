@@ -11,10 +11,11 @@
     "update:ui": "node scripts/update-ui.mjs"
   },
   "dependencies": {
-    "@accord360/ui": "0.6.0",
+    "@accord360/ui": "file:vendor/accord360-ui-0.7.0.tgz",
     "@tanstack/react-query": "5.104.5",
     "@tanstack/react-router": "1.170.45",
     "lucide-react": "1.60.0",
+    "motion": "14.6.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -17,7 +17,7 @@ Legacy links reach these same dashboard screens. The fixture preview uses the sa
 
 Customer-authored names, template subjects/bodies/values, branding/footer, recipients, credentials, URLs, IDs, enum values, HTTP examples and queued request bodies remain data. Locale selection does not translate, rewrite or resubmit them. Server-rendered email previews remain authoritative. Known application auth/proxy messages and client error/help messages are in the catalog; unknown backend/provider/browser diagnostics pass through verbatim rather than guessing a translation or changing the API contract.
 
-The published `@accord360/ui@0.6.0` package owns the Appearance picker, shell navigation and LanguageSwitcher. Relay360 supplies Hindi messages through SharedUIProvider for controls and portals. Hosted Auth360 pages, direct server diagnostics and browser-native validation are separate surfaces.
+The shared `@accord360/ui@0.7.0` package owns the Appearance picker, shell navigation and LanguageSwitcher. Relay360 supplies Hindi messages through SharedUIProvider for controls and portals. Hosted Auth360 pages, direct server diagnostics and browser-native validation are separate surfaces.
 
 ## Message catalogs
 

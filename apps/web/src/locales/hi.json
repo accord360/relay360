@@ -1,4 +1,11 @@
 {
+  "Use system appearance": "डिवाइस की थीम अपनाएँ",
+  "Welcome new users": "नए उपयोगकर्ताओं का स्वागत करें",
+  "Save a welcome email as a workspace template. Preview it with a sample name before your team reuses it for the next signup.": "स्वागत ईमेल को कार्यस्थान में टेम्पलेट के रूप में सहेजें। अगले पंजीकरण में इसे दोबारा इस्तेमाल करने से पहले किसी उदाहरण नाम के साथ इसका पूर्वावलोकन देखें।",
+  "Send branded receipts": "अपने ब्रांड की रसीदें भेजें",
+  "Add your logo, colors and footer to order receipts. Choose a verified sender so customers recognize who sent the email.": "ऑर्डर की रसीदों में अपना लोगो, रंग और फ़ुटर जोड़ें। सत्यापित प्रेषक चुनें ताकि ग्राहक पहचान सकें कि ईमेल किसने भेजा है।",
+  "Trace a password reset": "पासवर्ड रीसेट ईमेल की स्थिति देखें",
+  "Send a reset email from your app with a workspace API key. Look up the message ID to check whether the provider accepted it. Acceptance does not confirm inbox delivery.": "कार्यस्थान की API कुंजी से अपने ऐप के ज़रिए रीसेट ईमेल भेजें। संदेश आईडी से देखें कि सेवा प्रदाता ने ईमेल स्वीकार किया या नहीं। स्वीकृति से इनबॉक्स में पहुँचने की पुष्टि नहीं होती।",
   "An Accord360 product": "Accord360 का एक उत्पाद",
   "__dashboard__": "__dashboard__",
   ". Branding is reused in email preview.": ". ईमेल पूर्वावलोकन में यही ब्रांडिंग दिखती है।",

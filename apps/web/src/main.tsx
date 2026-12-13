@@ -1,3 +1,4 @@
+import { RoutingArt } from "./routing-art";
 import { EditorDrawer } from "./editor-drawer";
 import {
   t,
@@ -51,6 +52,7 @@ import {
   Layers,
   Mail,
   Menu,
+  Monitor,
   MessageCircle,
   Plus,
   Radio,
@@ -74,6 +76,9 @@ import {
 } from "./api";
 import {
   ThemeRoot,
+  productPalettes,
+  useDarkArtwork,
+  useTheme,
   AppearancePicker,
   ConsoleShell,
   NavItem,
@@ -503,7 +508,7 @@ function Shell() {
               : t("Mode not declared")}
       </StatusBadge>
       <LocalePicker />
-      <AppearancePicker label={t("Appearance")} />
+      <AppearanceControls />
       {customer.session.authenticated ? (
         <Button
           variant="ghost"
@@ -537,9 +542,12 @@ function Shell() {
     >
       <ThemeRoot
         defaultTheme="system"
+        data-product-ui=""
+        palettes={productPalettes}
+        defaultPalette="accord360"
         storageKey="relay360-theme"
         paletteStorageKey="relay360-palette"
-        className="relay-app"
+        className="relay-app a360-dashboard"
       >
         <ConsoleShell
           navigationLabel={t("Main navigation")}
@@ -547,10 +555,10 @@ function Shell() {
           brand={
             <Link to="/dashboard" className="relay-brand">
               <span>
-                <img src="/favicon.svg" alt="" width="39" height="39" />
+                <RelayBrand />
               </span>
               <span>
-                Relay360<small>{t("Messaging console")}</small>
+                Relay360<small>{t("An Accord360 product")}</small>
               </span>
             </Link>
           }
@@ -1748,23 +1756,61 @@ function Guide() {
     </>
   );
 }
+function AppearanceControls() {
+  const { theme, setTheme } = useTheme();
+  const label = t("Use system appearance");
+  return (
+    <div className="relay-appearance">
+      <AppearancePicker label={t("Appearance")} />
+      <Button
+        variant="ghost"
+        aria-pressed={theme === "system"}
+        aria-label={label}
+        title={label}
+        onClick={() => setTheme("system")}
+      >
+        <Monitor size={16} />
+      </Button>
+    </div>
+  );
+}
+
+function RelayBrand({ hero = false }: { hero?: boolean }) {
+  const dark = useDarkArtwork();
+  const src = dark ? "/favicon-dark.svg" : "/favicon.svg";
+  useEffect(() => {
+    if (!hero)
+      document
+        .querySelector<HTMLLinkElement>('link[rel="icon"]')
+        ?.setAttribute("href", src);
+  }, [src, hero]);
+  return (
+    <img src={src} alt="" width={hero ? 180 : 39} height={hero ? 180 : 39} />
+  );
+}
+
 function Landing() {
   useLocale();
   const customer = useCustomer();
   return (
     <ThemeRoot
       defaultTheme="system"
+      data-product-ui=""
+      palettes={productPalettes}
+      defaultPalette="accord360"
       storageKey="relay360-theme"
       paletteStorageKey="relay360-palette"
-      className="relay-landing"
+      className="relay-landing a360-product-landing"
     >
       <header>
         <strong className="relay-brand">
-          <img src="/favicon.svg" alt="" width="39" height="39" />
-          <span>Relay360<small>{t("An Accord360 product")}</small></span>
+          <RelayBrand />
+          <span>
+            Relay360<small>{t("An Accord360 product")}</small>
+          </span>
         </strong>
         <LocalePicker />
-        <AppearancePicker label={t("Appearance")} />
+        <AppearanceControls />
         {customer.session.authenticated ? (
           <Link to="/dashboard">{t("Open dashboard")}</Link>
         ) : (
@@ -1772,49 +1818,62 @@ function Landing() {
         )}
       </header>
       <main>
-        <span className="eyebrow">
-          {t("TRANSACTIONAL EMAIL FOR YOUR TEAM")}
-        </span>
-        <h1>
-          {t("Your application email.")}
-          <br />
-          {t("One shared workspace.")}
-        </h1>
-        <p>
-          {t(
-            "Build reusable email templates, preview every detail, and send with confidence from your verified domain.",
-          )}
-        </p>
-        <a
-          className="landing-cta"
-          href={customer.session.authenticated ? "/dashboard" : "/auth/login"}
-        >
-          {customer.session.authenticated
-            ? t("Open your dashboard")
-            : t("Get started")}
-        </a>
-        <div className="landing-features">
-          <Card>
-            <h2>{t("Design together")}</h2>
+        <section className="a360-product-hero">
+          <div>
+            <span className="eyebrow">
+              {t("TRANSACTIONAL EMAIL FOR YOUR TEAM")}
+            </span>
+            <h1>
+              {t("Your application email.")}
+              <br />
+              <span>{t("One shared workspace.")}</span>
+            </h1>
             <p>
               {t(
-                "Build, preview and save templates with your team. Workspace access keeps your work private.",
+                "Build reusable email templates, preview every detail, and send with confidence from your verified domain.",
+              )}
+            </p>
+            <a
+              className="landing-cta"
+              href={
+                customer.session.authenticated ? "/dashboard" : "/auth/login"
+              }
+            >
+              {customer.session.authenticated
+                ? t("Open your dashboard")
+                : t("Get started")}
+            </a>
+          </div>
+          <div className="a360-product-art" aria-hidden="true">
+            <RoutingArt />
+            <RelayBrand hero />
+          </div>
+        </section>
+        <div className="landing-features a360-landing-features">
+          <Card>
+            <Mail aria-hidden="true" size={24} />
+            <h2>{t("Welcome new users")}</h2>
+            <p>
+              {t(
+                "Save a welcome email as a workspace template. Preview it with a sample name before your team reuses it for the next signup.",
               )}
             </p>
           </Card>
           <Card>
-            <h2>{t("Your brand and domain")}</h2>
+            <FileText aria-hidden="true" size={24} />
+            <h2>{t("Send branded receipts")}</h2>
             <p>
               {t(
-                "Reuse your logo, colors and footer with verified sending identities.",
+                "Add your logo, colors and footer to order receipts. Choose a verified sender so customers recognize who sent the email.",
               )}
             </p>
           </Card>
           <Card>
-            <h2>{t("Connect your applications")}</h2>
+            <Search aria-hidden="true" size={24} />
+            <h2>{t("Trace a password reset")}</h2>
             <p>
               {t(
-                "Use tenant-scoped keys for programmatic sends. Your dashboard sign-in handles editing.",
+                "Send a reset email from your app with a workspace API key. Look up the message ID to check whether the provider accepted it. Acceptance does not confirm inbox delivery.",
               )}
             </p>
           </Card>

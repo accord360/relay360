@@ -1,4 +1,11 @@
 {
+  "Use system appearance": "Use system appearance",
+  "Welcome new users": "Welcome new users",
+  "Save a welcome email as a workspace template. Preview it with a sample name before your team reuses it for the next signup.": "Save a welcome email as a workspace template. Preview it with a sample name before your team reuses it for the next signup.",
+  "Send branded receipts": "Send branded receipts",
+  "Add your logo, colors and footer to order receipts. Choose a verified sender so customers recognize who sent the email.": "Add your logo, colors and footer to order receipts. Choose a verified sender so customers recognize who sent the email.",
+  "Trace a password reset": "Trace a password reset",
+  "Send a reset email from your app with a workspace API key. Look up the message ID to check whether the provider accepted it. Acceptance does not confirm inbox delivery.": "Send a reset email from your app with a workspace API key. Look up the message ID to check whether the provider accepted it. Acceptance does not confirm inbox delivery.",
   "An Accord360 product": "An Accord360 product",
   "__dashboard__": "__dashboard__",
   ". Branding is reused in email preview.": ". Branding is reused in email preview.",

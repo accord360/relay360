@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM node:24-slim AS build
 WORKDIR /app
+COPY apps/web/vendor/accord360-ui-0.7.0.tgz vendor/
 COPY apps/web/package.json apps/web/package-lock.json apps/web/.npmrc ./
 # Authentication exists only in secret/tmpfs mounts during the install; never ARG/ENV/COPY.
 RUN --mount=type=secret,id=npm_token \

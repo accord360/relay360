@@ -45,6 +45,7 @@ export async function guardFrontend(req, res, auth) {
     path === "/" ||
     path === "/healthz" ||
     path === "/favicon.svg" ||
+    path === "/favicon-dark.svg" ||
     path.startsWith("/assets/") ||
     path.startsWith("/api/") ||
     path.startsWith("/auth/")
