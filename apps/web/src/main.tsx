@@ -1,3 +1,13 @@
+import { EditorDrawer } from "./editor-drawer";
+import {
+  t,
+  useLocale,
+  sourceText,
+  LocalePicker,
+  LocaleEffects,
+  formatNumber,
+  formatInstant,
+} from "./i18n";
 import {
   StrictMode,
   createContext,
@@ -64,7 +74,7 @@ import {
 } from "./api";
 import {
   ThemeRoot,
-  ModeSwitcher,
+  AppearancePicker,
   ConsoleShell,
   NavItem,
   NavGroup,
@@ -79,11 +89,14 @@ import {
   type StatusTone,
 } from "@accord360/ui";
 import "@accord360/ui/theme.css";
+import { SharedUIProvider } from "./shared-ui";
 import "./styles.css";
 import {
   CustomerProvider,
   useCustomer,
   WorkspaceSettings,
+  workspacePages,
+  workspacePagesFor,
   SenderReadiness,
 } from "./customer";
 import { TemplateEditor } from "./templates";
@@ -118,19 +131,23 @@ const channels = {
   sms: { label: "SMS", Icon: Smartphone, detail: "Text messages" },
 };
 function Failure({ error }: { error: Error }) {
+  useLocale();
   return (
     <div className="notice danger" role="alert">
       <CircleHelp size={18} />
       <div>
-        <strong>{error.message}</strong>
-        {errorHelp(error) && <p>{errorHelp(error)}</p>}
+        <strong>{t(error.message)}</strong>
+        {errorHelp(error) && <p>{t(errorHelp(error))}</p>}
       </div>
     </div>
   );
 }
 function Badge({ status }: { status: MessageStatus["status"] }) {
+  useLocale();
   const info = statusInfo[status];
-  return <StatusBadge tone={info.tone as StatusTone}>{info.label}</StatusBadge>;
+  return (
+    <StatusBadge tone={info.tone as StatusTone}>{t(info.label)}</StatusBadge>
+  );
 }
 function CopyButton({
   text,
@@ -139,6 +156,7 @@ function CopyButton({
   text: string;
   label?: string;
 }) {
+  useLocale();
   const [copied, setCopied] = useState(false);
   return (
     <Button
@@ -156,7 +174,7 @@ function CopyButton({
       }}
     >
       {copied ? <Check size={14} /> : <Copy size={14} />}{" "}
-      {copied ? "Copied" : label}
+      {copied ? t("Copied") : t(label)}
     </Button>
   );
 }
@@ -167,6 +185,7 @@ function ConnectionDialog({
   close: () => void;
   connect: (key: string) => void;
 }) {
+  useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -219,18 +238,19 @@ function ConnectionDialog({
             variant="ghost"
             size="sm"
             className="icon-action"
-            aria-label="Close connection dialog"
+            aria-label={t("Close connection dialog")}
             onClick={close}
           >
             <X size={20} />
           </Button>
         </div>
-        <h2>Connect to your API</h2>
+        <h2>{t("Connect to your API")}</h2>
         <p>
-          Use the Relay360 key for the stack behind this dashboard. This
-          connects an API, not a user account.
+          {t(
+            "Use the Relay360 key for the stack behind this dashboard. This connects an API, not a user account.",
+          )}
         </p>
-        <FormField label="Relay360 API key">
+        <FormField label={t("Relay360 API key")}>
           <TextField
             autoFocus
             required
@@ -239,14 +259,15 @@ function ConnectionDialog({
             spellCheck={false}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Paste your API key"
+            placeholder={t("Paste your API key")}
           />
         </FormField>
         <div className="notice subtle">
           <ShieldCheck size={18} />
           <p>
-            Your key stays in this tab’s memory. Disconnect or reload to clear
-            it. It is never saved in browser storage.
+            {t(
+              "Your key stays in this tab’s memory. Disconnect or reload to clear it. It is never saved in browser storage.",
+            )}
           </p>
         </div>
         {error && <Failure error={error} />}
@@ -256,7 +277,7 @@ function ConnectionDialog({
           className="wide"
           disabled={pending || !draft.trim()}
         >
-          {pending ? "Checking API key…" : "Connect API"}
+          {pending ? t("Checking API key…") : t("Connect API")}
           <ArrowRight size={16} />
         </Button>
       </form>
@@ -264,23 +285,26 @@ function ConnectionDialog({
   );
 }
 function Shell() {
+  useLocale();
   const [key, updateKey] = useState("");
   const requests = useRef(new AbortController());
   const [epoch, setEpoch] = useState(0);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const customer = useCustomer();
   const pathname = useRouterState({
-    select: (state) => state.location.pathname,
+    select: (state) => state.location.pathname.replace(/\/$/, ""),
   });
-  const section = pathname.endsWith("/templates")
-    ? "Email templates"
-    : pathname.endsWith("/lookup")
-      ? "Message lookup"
-      : pathname.endsWith("/settings")
-        ? "Workspace settings"
-        : pathname.endsWith("/guide")
-          ? "API guide"
-          : "Compose message";
+  const section =
+    workspacePages.find((page) => page.path === pathname)?.label ??
+    (pathname.endsWith("/templates")
+      ? "Email templates"
+      : pathname.endsWith("/lookup")
+        ? "Message lookup"
+        : pathname.endsWith("/settings")
+          ? "Workspace settings"
+          : pathname.endsWith("/guide")
+            ? "API guide"
+            : "Compose message");
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
   useEffect(() => {
@@ -328,11 +352,11 @@ function Shell() {
     <>
       <div className="relay-context">
         <label className="eyebrow" htmlFor="workspace-switcher">
-          ACTIVE WORKSPACE
+          {t("ACTIVE WORKSPACE")}
         </label>
         <Select
           id="workspace-switcher"
-          aria-label="Switch workspace"
+          aria-label={t("Switch workspace")}
           value={customer.session.workspace || ""}
           disabled={switching}
           onChange={async (event) => {
@@ -348,7 +372,7 @@ function Shell() {
           }}
         >
           {!customer.session.workspace && (
-            <option value="">Choose a workspace</option>
+            <option value="">{t("Choose a workspace")}</option>
           )}
           {customer.session.workspaces?.map((workspace) => (
             <option key={workspace.id} value={workspace.id}>
@@ -358,39 +382,68 @@ function Shell() {
         </Select>
         <small>
           {switching
-            ? "Switching workspace…"
-            : `${customer.detail?.role || "Member"} access`}
+            ? t("Switching workspace…")
+            : t("{role} access", {
+                role: t(customer.detail?.role || "Member"),
+              })}
         </small>
-        <Link to="/dashboard/settings" className="workspace-manage">
-          Manage workspace <ArrowUpRight size={12} />
-        </Link>
-        {switchError && <p role="alert">{switchError}</p>}
+        {switchError && <p role="alert">{t(switchError)}</p>}
       </div>
-      <NavGroup label="Messaging">
+      <NavGroup label={t("Messaging")}>
         <NavLink
           to="/dashboard"
+          active={pathname === "/dashboard"}
           activeOptions={{ exact: true }}
           icon={<Send size={17} />}
         >
-          Compose message
+          {t("Compose message")}
         </NavLink>
         <NavLink
           to="/dashboard/lookup"
+          active={pathname === "/dashboard/lookup"}
           search={{ id: "" }}
           icon={<Search size={17} />}
         >
-          Message lookup
+          {t("Message lookup")}
         </NavLink>
-        <NavLink to="/dashboard/templates" icon={<Mail size={17} />}>
-          Email templates
+        <NavLink
+          to="/dashboard/templates"
+          active={pathname === "/dashboard/templates"}
+          icon={<Mail size={17} />}
+        >
+          {t("Email templates")}
         </NavLink>
       </NavGroup>
-      <NavLink to="/dashboard/settings" icon={<ShieldCheck size={17} />}>
-        Workspace settings
-      </NavLink>
-      <NavGroup label="Resources">
-        <NavLink to="/dashboard/guide" icon={<BookOpen size={17} />}>
-          API guide
+      <NavGroup label={t("Workspace")}>
+        <NavLink
+          to="/dashboard/settings"
+          active={pathname === "/dashboard/settings"}
+          activeOptions={{ exact: true }}
+          icon={<ShieldCheck size={17} />}
+        >
+          {t("Workspace settings")}
+        </NavLink>
+        {customer.detail &&
+          workspacePagesFor(customer.detail.role).map(
+            ({ path, label, icon: Icon }) => (
+              <NavLink
+                key={path}
+                to={path}
+                active={pathname === path}
+                icon={<Icon size={17} />}
+              >
+                {t(label)}
+              </NavLink>
+            ),
+          )}
+      </NavGroup>
+      <NavGroup label={t("Resources")}>
+        <NavLink
+          to="/dashboard/guide"
+          active={pathname === "/dashboard/guide"}
+          icon={<BookOpen size={17} />}
+        >
+          {t("API guide")}
         </NavLink>
       </NavGroup>
     </>
@@ -402,13 +455,16 @@ function Shell() {
         <div>
           <strong>
             {customer.session.authenticated
-              ? "Workspace access"
-              : "Keys stay with you"}
+              ? t("Workspace access")
+              : t("Keys stay with you")}
           </strong>
           <p>
             {customer.session.authenticated
-              ? `${customer.session.email} · ${customer.detail?.role || "Onboarding"}`
-              : "API access is held only for this tab."}
+              ? t("{email} · {role}", {
+                  email: customer.session.email || "",
+                  role: t(customer.detail?.role || "Onboarding"),
+                })
+              : t("API access is held only for this tab.")}
           </p>
         </div>
       </div>
@@ -420,9 +476,11 @@ function Shell() {
         >
           {key ? <Unplug size={18} /> : <KeyRound size={18} />}
           <span>
-            {key ? "Disconnect API" : "Connect API"}
+            {key ? t("Disconnect API") : t("Connect API")}
             <small>
-              {key ? "Clear key and session data" : "Use your Relay360 API key"}
+              {key
+                ? t("Clear key and session data")
+                : t("Use your Relay360 API key")}
             </small>
           </span>
         </Button>
@@ -437,14 +495,15 @@ function Shell() {
       >
         <Radio size={12} />
         {mode === "simulate"
-          ? "Simulation"
+          ? t("Simulation")
           : mode === "local_smtp"
-            ? "Local SMTP"
+            ? t("Local SMTP")
             : mode === "live"
-              ? "Live dispatch"
-              : "Mode not declared"}
+              ? t("Live dispatch")
+              : t("Mode not declared")}
       </StatusBadge>
-      <ModeSwitcher label="Appearance" />
+      <LocalePicker />
+      <AppearancePicker label={t("Appearance")} />
       {customer.session.authenticated ? (
         <Button
           variant="ghost"
@@ -456,10 +515,10 @@ function Shell() {
             await customer.refresh();
           }}
         >
-          Sign out
+          {t("Sign out")}
         </Button>
       ) : customer.session.enabled ? (
-        <a href="/auth/login">Sign in</a>
+        <a href="/auth/login">{t("Sign in")}</a>
       ) : null}
     </>
   );
@@ -479,16 +538,19 @@ function Shell() {
       <ThemeRoot
         defaultTheme="system"
         storageKey="relay360-theme"
+        paletteStorageKey="relay360-palette"
         className="relay-app"
       >
         <ConsoleShell
+          navigationLabel={t("Main navigation")}
+          mainLabel={t("Main content")}
           brand={
             <Link to="/dashboard" className="relay-brand">
               <span>
                 <Send size={22} />
               </span>
               <span>
-                Relay360<small>Messaging console</small>
+                Relay360<small>{t("Messaging console")}</small>
               </span>
             </Link>
           }
@@ -496,16 +558,16 @@ function Shell() {
           header={
             <span className="relay-breadcrumb">
               <span>{customer.detail?.name || "Relay360"}</span>{" "}
-              <ChevronRight size={14} /> <strong>{section}</strong>
+              <ChevronRight size={14} /> <strong>{t(section)}</strong>
             </span>
           }
           headerActions={<div className="relay-header-actions">{actions}</div>}
           sidebarFooter={sidebarFooter}
         >
           <div className="relay-content" key={epoch}>
-            {customer.error && <p role="alert">{customer.error}</p>}
+            {customer.error && <p role="alert">{t(customer.error)}</p>}
             {!customer.session.authenticated ? (
-              <p role="status">Checking your workspace session…</p>
+              <p role="status">{t("Checking your workspace session…")}</p>
             ) : !customer.session.workspace ? (
               <WorkspaceSettings />
             ) : (
@@ -513,8 +575,8 @@ function Shell() {
             )}
           </div>
           <footer className="relay-footer">
-            <span>Relay360 developer console</span>
-            <span>Single-recipient messaging · API v1</span>
+            <span>{t("Relay360 developer console")}</span>
+            <span>{t("Single-recipient messaging · API v1")}</span>
           </footer>
         </ConsoleShell>
         {connectionOpen && (
@@ -528,6 +590,7 @@ function Shell() {
   );
 }
 function ModeNotice() {
+  useLocale();
   const { mode } = useSession();
   return (
     <div
@@ -537,21 +600,29 @@ function ModeNotice() {
       <div>
         <strong>
           {mode === "simulate"
-            ? "A safe place to test your messages"
+            ? t("A safe place to test your messages")
             : mode === "local_smtp"
-              ? "Real SMTP, local delivery only"
+              ? t("Real SMTP, local delivery only")
               : mode === "live"
-                ? "Live provider dispatch is configured"
-                : "Confirm your API’s delivery mode before sending"}
+                ? t("Live provider dispatch is configured")
+                : t("Confirm your API’s delivery mode before sending")}
         </strong>
         <p>
           {mode === "simulate"
-            ? "Simulation records acceptance without contacting a provider. Submitted does not mean delivered."
+            ? t(
+                "Simulation records acceptance without contacting a provider. Submitted does not mean delivered.",
+              )
             : mode === "local_smtp"
-              ? "Email goes through the local Postfix server into a test mailbox. Public delivery is disabled. Use fixture@relay360.test with sender local-email; transactional text or HTML only."
+              ? t(
+                  "Email goes through the local Postfix server into a test mailbox. Public delivery is disabled. Use fixture@relay360.test with sender local-email; transactional text or HTML only.",
+                )
               : mode === "live"
-                ? "Sending can contact a real provider. Use only authorized recipients and approved senders/templates."
-                : "The dashboard cannot confirm simulation. Check the stack configuration with your operator."}
+                ? t(
+                    "Sending can contact a real provider. Use only authorized recipients and approved senders/templates.",
+                  )
+                : t(
+                    "The dashboard cannot confirm simulation. Check the stack configuration with your operator.",
+                  )}
         </p>
       </div>
     </div>
@@ -568,6 +639,7 @@ function PageHeading({
   description: string;
   children?: ReactNode;
 }) {
+  useLocale();
   return (
     <>
       <span className="eyebrow page-eyebrow">{eyebrow}</span>
@@ -599,6 +671,7 @@ const initial = () => ({
   idempotency: crypto.randomUUID() as string,
 });
 function Compose() {
+  useLocale();
   const session = useSession();
   const customer = useCustomer();
   const [draft, setDraft] = useState(initial);
@@ -607,6 +680,7 @@ function Compose() {
     payload: SendRequest;
     key: string;
   } | null>(null);
+  const requestPanel = useRef<HTMLDialogElement>(null);
   const [copiedRequest, setCopiedRequest] = useState(false);
   const field = <K extends keyof typeof draft>(
     key: K,
@@ -690,7 +764,10 @@ function Compose() {
       const limit = draft.channel === "sms" ? 1600 : 262144;
       if (!draft.body.trim() || [...draft.body].length > limit)
         throw Error(
-          `Message body must contain text and be at most ${limit.toLocaleString()} characters.`,
+          sourceText(
+            "Message body must contain text and be at most {limit} characters.",
+            { limit: formatNumber(limit) },
+          ),
         );
     }
   }
@@ -804,18 +881,21 @@ function Compose() {
   return (
     <>
       <PageHeading
-        eyebrow="MESSAGING"
-        title="Compose a message"
-        description="Send a transactional email with a traceable acceptance receipt."
+        eyebrow={t("MESSAGING")}
+        title={t("Compose a message")}
+        description={t(
+          "Send a transactional email with a traceable acceptance receipt.",
+        )}
       >
-        <Link
-          className="a360-button a360-button--secondary"
-          to="/dashboard/guide"
+        <Button
+          type="button"
+          variant="secondary"
+          aria-haspopup="dialog"
+          onClick={() => requestPanel.current?.showModal()}
         >
-          <BookOpen size={15} />
-          API guide
-          <ArrowUpRight size={14} />
-        </Link>
+          <Code2 size={16} />
+          {t("Request preview")}
+        </Button>
       </PageHeading>
       <SenderReadiness compact />
       <ModeNotice />
@@ -823,8 +903,8 @@ function Compose() {
         <Card className="composer">
           <CardHeader className="panel-heading">
             <div>
-              <h2>New message</h2>
-              <p>Choose a channel and add your content.</p>
+              <h2>{t("New message")}</h2>
+              <p>{t("Choose a channel and add your content.")}</p>
             </div>
             {(session.mode === "simulate" || session.mode === "local_smtp") && (
               <Button
@@ -835,7 +915,7 @@ function Compose() {
                 disabled={locked}
                 onClick={example}
               >
-                Load local example
+                {t("Load local example")}
                 <ArrowRight size={14} />
               </Button>
             )}
@@ -844,8 +924,10 @@ function Compose() {
             <div className="compose-template-entry">
               <FileText size={17} />
               <div>
-                <strong>Start with a saved email</strong>
-                <p>Choose a workspace template and fill in its values.</p>
+                <strong>{t("Start with a saved email")}</strong>
+                <p>
+                  {t("Choose a workspace template and fill in its values.")}
+                </p>
               </div>
               <Button
                 type="button"
@@ -854,16 +936,17 @@ function Compose() {
                 disabled={locked}
                 onClick={useSavedTemplate}
               >
-                Use saved template
+                {t("Use saved template")}
               </Button>
             </div>
           )}
           <form onSubmit={submit}>
             <fieldset disabled={locked}>
-              <legend className="sr-only">Message content</legend>
+              <legend className="sr-only">{t("Message content")}</legend>
               <div className="form-section">
                 <h3>
-                  <span className="step">1</span>Choose a channel
+                  <span className="step">1</span>
+                  {t("Choose a channel")}
                 </h3>
                 <div className="channel-picker">
                   {(
@@ -886,8 +969,8 @@ function Compose() {
                         }}
                       >
                         <Icon size={21} />
-                        <strong>{label}</strong>
-                        <small>{detail}</small>
+                        <strong>{t(label)}</strong>
+                        <small>{t(detail)}</small>
                         {draft.channel === name && (
                           <CheckCircle2 className="channel-check" size={15} />
                         )}
@@ -897,23 +980,26 @@ function Compose() {
               </div>
               <div className="form-section">
                 <h3>
-                  <span className="step">2</span>Sender & recipient
+                  <span className="step">2</span>
+                  {t("Sender & recipient")}
                 </h3>
                 <div className="two-fields">
-                  <FormField label="Sender ID">
+                  <FormField label={t("Sender ID")}>
                     <TextField
                       required
                       pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,127}"
                       value={draft.sender}
                       onChange={(e) => field("sender", e.target.value)}
-                      placeholder={`e.g. local-${draft.channel}`}
+                      placeholder={t("e.g. {sender}", {
+                        sender: `local-${draft.channel}`,
+                      })}
                     />
-                    <small>Your configured sender alias</small>
+                    <small>{t("Your configured sender alias")}</small>
                   </FormField>
                   <label>
                     {draft.channel === "email"
-                      ? "Recipient email"
-                      : "Recipient phone"}
+                      ? t("Recipient email")
+                      : t("Recipient phone")}
                     <TextField
                       required
                       type={draft.channel === "email" ? "email" : "tel"}
@@ -932,13 +1018,13 @@ function Compose() {
                     />
                     <small>
                       {draft.channel === "email"
-                        ? "One email address per message"
-                        : "Include country code (E.164)"}
+                        ? t("One email address per message")
+                        : t("Include country code (E.164)")}
                     </small>
                   </label>
                 </div>
                 {draft.channel === "email" && (
-                  <FormField label="Message purpose">
+                  <FormField label={t("Message purpose")}>
                     <Select
                       value={draft.purpose}
                       disabled={savedEmail}
@@ -946,13 +1032,19 @@ function Compose() {
                         field("purpose", e.target.value as typeof draft.purpose)
                       }
                     >
-                      <option value="transactional">Transactional</option>
-                      <option value="promotional">Promotional</option>
+                      <option value="transactional">
+                        {t("Transactional")}
+                      </option>
+                      <option value="promotional">{t("Promotional")}</option>
                     </Select>
                     <small>
                       {draft.purpose === "promotional"
-                        ? "Requires recorded consent, no suppression and an unsubscribe group."
-                        : "Receipts, order updates and account notifications."}
+                        ? t(
+                            "Requires recorded consent, no suppression and an unsubscribe group.",
+                          )
+                        : t(
+                            "Receipts, order updates and account notifications.",
+                          )}
                     </small>
                   </FormField>
                 )}
@@ -961,22 +1053,22 @@ function Compose() {
                 <h3>
                   <span className="step">3</span>
                   {draft.channel === "whatsapp"
-                    ? "Approved template"
-                    : "Message content"}
+                    ? t("Approved template")
+                    : t("Message content")}
                 </h3>
                 {draft.channel === "email" && (
                   <>
                     {!savedEmail && (
-                      <FormField label="Subject">
+                      <FormField label={t("Subject")}>
                         <TextField
                           required
                           value={draft.subject}
                           onChange={(e) => field("subject", e.target.value)}
-                          placeholder="Give your message a subject"
+                          placeholder={t("Give your message a subject")}
                         />
                       </FormField>
                     )}
-                    <FormField label="Content format">
+                    <FormField label={t("Content format")}>
                       <Select
                         value={draft.content}
                         onChange={(e) => {
@@ -989,13 +1081,13 @@ function Compose() {
                             );
                         }}
                       >
-                        <option value="text">Plain text</option>
+                        <option value="text">{t("Plain text")}</option>
                         <option value="html">HTML</option>
                         <option value="saved_template">
-                          Saved workspace template
+                          {t("Saved workspace template")}
                         </option>
                         <option value="template">
-                          Configured API template alias
+                          {t("Configured API template alias")}
                         </option>
                       </Select>
                     </FormField>
@@ -1003,30 +1095,37 @@ function Compose() {
                 )}
                 {draft.channel === "whatsapp" && (
                   <>
-                    <FormField label="Template preset">
+                    <FormField label={t("Template preset")}>
                       <Select
                         value={draft.preset}
                         onChange={(e) => field("preset", e.target.value)}
                       >
                         {Object.entries(presets).map(([id, preset]) => (
                           <option key={id} value={id}>
-                            {preset.label}
+                            {t(preset.label)}
                           </option>
                         ))}
                       </Select>
                       <small>
-                        Presets match the bundled simulation policy. They are
-                        not a list of your server’s templates.
+                        {t(
+                          "Presets match the bundled simulation policy. They are not a list of your server’s templates.",
+                        )}
                       </small>
                     </FormField>
                     <div className="inline-info">
                       <CircleHelp size={15} />
                       <p>
                         {draft.preset === "sale"
-                          ? "Marketing needs WhatsApp opt-in and promotional permission."
+                          ? t(
+                              "Marketing needs WhatsApp opt-in and promotional permission.",
+                            )
                           : draft.preset === "otp"
-                            ? "Authentication needs opt-in. The adapter maps your code to the message and OTP button."
-                            : "WhatsApp needs opt-in and an approved template. Purpose is determined by its server-side category."}
+                            ? t(
+                                "Authentication needs opt-in. The adapter maps your code to the message and OTP button.",
+                              )
+                            : t(
+                                "WhatsApp needs opt-in and an approved template. Purpose is determined by its server-side category.",
+                              )}
                       </p>
                     </div>
                   </>
@@ -1060,7 +1159,7 @@ function Compose() {
                     {(draft.channel === "email" ||
                       draft.preset === "custom") && (
                       <>
-                        <FormField label="Template ID">
+                        <FormField label={t("Template ID")}>
                           <TextField
                             required
                             pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,127}"
@@ -1077,18 +1176,22 @@ function Compose() {
                                 e.target.value,
                               )
                             }
-                            placeholder="Configured template alias"
+                            placeholder={t("Configured template alias")}
                           />
                           {draft.channel === "email" && (
                             <small>
                               {session.mode === "local_smtp"
-                                ? "Local SMTP renders saved workspace templates or inline text/HTML. Configured API aliases require a compatible provider policy."
-                                : "An operator-configured provider alias; separate from the saved workspace library."}
+                                ? t(
+                                    "Local SMTP renders saved workspace templates or inline text/HTML. Configured API aliases require a compatible provider policy.",
+                                  )
+                                : t(
+                                    "An operator-configured provider alias; separate from the saved workspace library.",
+                                  )}
                             </small>
                           )}
                         </FormField>
                         <label>
-                          Named parameters (JSON)
+                          {t("Named parameters (JSON)")}
                           <textarea
                             className="a360-control code-input"
                             required
@@ -1100,8 +1203,9 @@ function Compose() {
                             }
                           />
                           <small>
-                            A JSON object with string values, matching the
-                            configured names.
+                            {t(
+                              "A JSON object with string values, matching the configured names.",
+                            )}
                           </small>
                         </label>
                       </>
@@ -1121,7 +1225,9 @@ function Compose() {
                                     [name]: e.target.value,
                                   })
                                 }
-                                placeholder={`Enter ${name.replaceAll("_", " ")}`}
+                                placeholder={t("Enter {field}", {
+                                  field: name.replaceAll("_", " "),
+                                })}
                               />
                             </label>
                           ))}
@@ -1131,8 +1237,8 @@ function Compose() {
                 ) : (
                   <label>
                     {draft.content === "html" && draft.channel === "email"
-                      ? "HTML body"
-                      : "Message body"}
+                      ? t("HTML body")
+                      : t("Message body")}
                     <textarea
                       required
                       rows={7}
@@ -1145,18 +1251,24 @@ function Compose() {
                       onChange={(e) => field("body", e.target.value)}
                       placeholder={
                         draft.channel === "sms"
-                          ? "Write your text message…"
-                          : "Write your message…"
+                          ? t("Write your text message…")
+                          : t("Write your message…")
                       }
                     />
                     <span className="field-footer">
                       <small>
                         {draft.channel === "sms"
-                          ? "Up to 1,600 characters. Provider segmentation may apply."
-                          : "HTML is sent as source and is never rendered by this console."}
+                          ? t(
+                              "Up to 1,600 characters. Provider segmentation may apply.",
+                            )
+                          : t(
+                              "HTML is sent as source and is never rendered by this console.",
+                            )}
                       </small>
                       <small>
-                        {[...draft.body].length.toLocaleString()} characters
+                        {t("{count} characters", {
+                          count: formatNumber([...draft.body].length),
+                        })}
                       </small>
                     </span>
                   </label>
@@ -1164,7 +1276,8 @@ function Compose() {
               </div>
               <div className="form-section last">
                 <label className="key-label">
-                  Idempotency key<small>Safe retries</small>
+                  {t("Idempotency key")}
+                  <small>{t("Safe retries")}</small>
                   <TextField
                     required
                     maxLength={128}
@@ -1174,8 +1287,9 @@ function Compose() {
                     onChange={(e) => field("idempotency", e.target.value)}
                   />
                   <small>
-                    The same request and key returns the original acceptance
-                    receipt.
+                    {t(
+                      "The same request and key returns the original acceptance receipt.",
+                    )}
                   </small>
                 </label>
               </div>
@@ -1193,11 +1307,9 @@ function Compose() {
                   mutation.error instanceof ApiError &&
                   mutation.error.status === 403 && (
                     <p className="template-send-note">
-                      Local SMTP still requires an operator-provisioned sender
-                      for this workspace, matching its default sender and
-                      verified domain. Ask your operator to provision the local
-                      fixture policy; connecting a key for another tenant will
-                      not grant workspace template access.
+                      {t(
+                        "Local SMTP still requires an operator-provisioned sender for this workspace, matching its default sender and verified domain. Ask your operator to provision the local fixture policy; connecting a key for another tenant will not grant workspace template access.",
+                      )}
                     </p>
                   )}
               </div>
@@ -1205,20 +1317,21 @@ function Compose() {
             {locked && !mutation.isPending && (
               <div className="locked-note">
                 <ShieldCheck size={15} />
-                This request is locked for safe retries. Start a new message to
-                edit it.
+                {t(
+                  "This request is locked for safe retries. Start a new message to edit it.",
+                )}
               </div>
             )}
             <div className="form-actions">
               <span>
                 <ShieldCheck size={15} />
                 {savedEmail
-                  ? "Using your workspace session"
+                  ? t("Using your workspace session")
                   : session.key
-                    ? session.key === "__dashboard__"
-                      ? "Using your workspace session"
-                      : "Connected to your API"
-                    : "Connect your API to send"}
+                    ? session.key === t("__dashboard__")
+                      ? t("Using your workspace session")
+                      : t("Connected to your API")
+                    : t("Connect your API to send")}
               </span>
               {!savedEmail && (
                 <Button
@@ -1226,9 +1339,9 @@ function Compose() {
                   variant="secondary"
                   onClick={session.openConnection}
                 >
-                  {session.key && session.key !== "__dashboard__"
-                    ? "API connected"
-                    : "Connect API"}
+                  {session.key && session.key !== t("__dashboard__")
+                    ? t("API connected")
+                    : t("Connect API")}
                 </Button>
               )}
               {locked && (
@@ -1239,7 +1352,7 @@ function Compose() {
                   disabled={mutation.isPending || !session.canWrite}
                 >
                   <Plus size={15} />
-                  New message
+                  {t("New message")}
                 </Button>
               )}
               {!mutation.isSuccess && (
@@ -1253,113 +1366,115 @@ function Compose() {
                   }
                 >
                   {mutation.isPending
-                    ? "Submitting…"
+                    ? t("Submitting…")
                     : locked
-                      ? "Retry same request"
-                      : "Queue message"}
+                      ? t("Retry same request")
+                      : t("Queue message")}
                   <Send size={15} />
                 </Button>
               )}
             </div>
           </form>
         </Card>
-        <aside className="composer-aside">
-          <Card className="request-panel">
-            <CardHeader className="panel-heading">
-              <div>
-                <h2>Request preview</h2>
-                <p>Exactly what your API receives.</p>
-              </div>
-              <Code2 size={18} />
-            </CardHeader>
-            <div className="request-meta">
-              <span className="method">POST</span>
-              <code>/v1/messages</code>
+        <EditorDrawer panel={requestPanel} title={t("Request preview")}>
+          <p className="drawer-caption">
+            {t("Exactly what your API receives.")}
+          </p>
+          <div className="request-meta">
+            <span className="method">POST</span>
+            <code>/v1/messages</code>
+          </div>
+          <pre aria-label={t("Request preview")}>
+            {preview
+              ? JSON.stringify(preview, null, 2)
+              : t("Complete valid template parameters to preview the request.")}
+          </pre>
+          <div className="preview-footer">
+            <span>{t("Authorization is sent separately.")}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="icon-action"
+              aria-label={t("Copy request JSON")}
+              disabled={!preview}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    JSON.stringify(preview, null, 2),
+                  );
+                  setCopiedRequest(true);
+                  setTimeout(() => setCopiedRequest(false), 1800);
+                } catch {
+                  setValidation(
+                    new Error(
+                      "Clipboard is unavailable. Select the preview text to copy it.",
+                    ),
+                  );
+                }
+              }}
+            >
+              {copiedRequest ? <Check size={15} /> : <Copy size={15} />}
+            </Button>
+          </div>
+        </EditorDrawer>
+        {mutation.data && (
+          <Card className="receipt" aria-live="polite">
+            <div className="receipt-title">
+              <CheckCircle2 size={21} />
+              <h2>{t("Message accepted")}</h2>
+              <Badge status="queued" />
             </div>
-            <pre aria-label="Request preview">
-              {preview
-                ? JSON.stringify(preview, null, 2)
-                : "Complete valid template parameters to preview the request."}
-            </pre>
-            <div className="preview-footer">
-              <span>Authorization is sent separately.</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="icon-action"
-                aria-label="Copy request JSON"
-                disabled={!preview}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(
-                      JSON.stringify(preview, null, 2),
-                    );
-                    setCopiedRequest(true);
-                    setTimeout(() => setCopiedRequest(false), 1800);
-                  } catch {
-                    setValidation(
-                      new Error(
-                        "Clipboard is unavailable. Select the preview text to copy it.",
-                      ),
-                    );
-                  }
-                }}
+            <p>
+              {t(
+                "This is your original acceptance receipt. Check the current status to see what happened next.",
+              )}
+            </p>
+            <label>
+              {t("Message ID")}
+              <code className="message-id">{mutation.data.message_id}</code>
+            </label>
+            <div className="receipt-actions">
+              <CopyButton
+                text={mutation.data.message_id}
+                label={t("Copy ID")}
+              />
+              <Link
+                className="a360-button a360-button--primary"
+                to="/dashboard/lookup"
+                search={{ id: mutation.data.message_id }}
               >
-                {copiedRequest ? <Check size={15} /> : <Copy size={15} />}
-              </Button>
+                {t("Look up status")}
+                <ArrowRight size={14} />
+              </Link>
             </div>
           </Card>
-          {mutation.data && (
-            <Card className="receipt" aria-live="polite">
-              <div className="receipt-title">
-                <CheckCircle2 size={21} />
-                <h2>Message accepted</h2>
-                <Badge status="queued" />
-              </div>
-              <p>
-                This is your original acceptance receipt. Check the current
-                status to see what happened next.
-              </p>
-              <label>
-                Message ID
-                <code className="message-id">{mutation.data.message_id}</code>
-              </label>
-              <div className="receipt-actions">
-                <CopyButton text={mutation.data.message_id} label="Copy ID" />
-                <Link
-                  className="a360-button a360-button--primary"
-                  to="/dashboard/lookup"
-                  search={{ id: mutation.data.message_id }}
-                >
-                  Look up status
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-            </Card>
-          )}
-          <div className="delivery-note">
-            <span className="icon-box">
-              <Radio size={19} />
-            </span>
-            <h3>Acceptance is the first step</h3>
-            <p>
-              <strong>Queued</strong> means Relay360 has accepted your request.{" "}
-              <strong>Submitted</strong> means provider acceptance—or simulated
-              acceptance in your local stack.
-            </p>
-            <p>Neither confirms delivery to the recipient.</p>
-            <Link to="/dashboard/guide">
-              Understand delivery statuses
-              <ArrowUpRight size={14} />
-            </Link>
-          </div>
-        </aside>
+        )}
+        <div className="delivery-note">
+          <span className="icon-box">
+            <Radio size={19} />
+          </span>
+          <h3>{t("Acceptance is the first step")}</h3>
+          <p>
+            <strong>{t("Queued")}</strong>
+            {t("means Relay360 has accepted your request.")}{" "}
+            <strong>{t("Submitted")}</strong>
+            {t(
+              "means provider acceptance—or simulated acceptance in your local stack.",
+            )}
+          </p>
+          <p>{t("Neither confirms delivery to the recipient.")}</p>
+          <Link to="/dashboard/guide">
+            {t("Understand delivery statuses")}
+            <ArrowUpRight size={14} />
+          </Link>
+        </div>
       </div>
     </>
   );
 }
 function Lookup() {
+  useLocale();
   const session = useSession();
   const search = lookupRoute.useSearch();
   const [input, setInput] = useState(search.id);
@@ -1399,20 +1514,22 @@ function Lookup() {
   return (
     <>
       <PageHeading
-        eyebrow="MESSAGING"
-        title="Message lookup"
-        description="Follow a message from acceptance to its latest known status."
+        eyebrow={t("MESSAGING")}
+        title={t("Message lookup")}
+        description={t(
+          "Follow a message from acceptance to its latest known status.",
+        )}
       />
       <Card className="lookup-panel">
         <CardHeader className="panel-heading">
           <div>
-            <h2>Find a message</h2>
-            <p>Use the message ID returned by your send request.</p>
+            <h2>{t("Find a message")}</h2>
+            <p>{t("Use the message ID returned by your send request.")}</p>
           </div>
           <Search size={20} />
         </CardHeader>
         <form className="lookup-form" onSubmit={submit}>
-          <FormField label="Message ID">
+          <FormField label={t("Message ID")}>
             <TextField
               required
               value={input}
@@ -1423,7 +1540,7 @@ function Lookup() {
           </FormField>
           <Button type="submit" variant="primary" disabled={result.isFetching}>
             <Search size={16} />
-            {result.isFetching ? "Looking up…" : "Look up message"}
+            {result.isFetching ? t("Looking up…") : t("Look up message")}
           </Button>
         </form>
         {validation && <Failure error={validation} />}{" "}
@@ -1435,35 +1552,46 @@ function Lookup() {
                 <CheckCircle2 size={23} />
               </span>
               <div>
-                <span className="eyebrow">CURRENT API STATUS</span>
-                <h2>{statusInfo[result.data.status].label}</h2>
+                <span className="eyebrow">{t("CURRENT API STATUS")}</span>
+                <h2>{t(statusInfo[result.data.status].label)}</h2>
               </div>
               <Badge status={result.data.status} />
             </div>
-            <p>{statusInfo[result.data.status].detail}</p>
+            <p>{t(statusInfo[result.data.status].detail)}</p>
             <dl>
               <div>
-                <dt>Message ID</dt>
+                <dt>{t("Message ID")}</dt>
                 <dd>
                   <code>{result.data.message_id}</code>
                   <CopyButton text={result.data.message_id} />
                 </dd>
               </div>
               <div>
-                <dt>Channel</dt>
-                <dd>{channels[result.data.channel].label}</dd>
+                <dt>{t("Channel")}</dt>
+                <dd>{t(channels[result.data.channel].label)}</dd>
               </div>
               <div>
-                <dt>Last checked</dt>
-                <dd>{new Date(result.dataUpdatedAt).toLocaleTimeString()}</dd>
+                <dt>{t("Last checked")}</dt>
+                <dd>
+                  <time
+                    dateTime={new Date(result.dataUpdatedAt).toISOString()}
+                    data-testid="last-checked"
+                  >
+                    {formatInstant(result.dataUpdatedAt)}
+                  </time>
+                </dd>
               </div>
             </dl>
             <div className="result-footer">
               <small>
                 {polls < 10 &&
                 ["queued", "delivery_unknown"].includes(result.data.status)
-                  ? "Checking for updates every 2 seconds, up to 10 times. No message is resent."
-                  : "Status is read from the API. Refresh does not resend the message."}
+                  ? t(
+                      "Checking for updates every 2 seconds, up to 10 times. No message is resent.",
+                    )
+                  : t(
+                      "Status is read from the API. Refresh does not resend the message.",
+                    )}
               </small>
               <Button
                 type="button"
@@ -1472,7 +1600,7 @@ function Lookup() {
                 onClick={() => void result.refetch()}
               >
                 <RefreshCw size={14} />
-                Refresh status
+                {t("Refresh status")}
               </Button>
             </div>
           </div>
@@ -1483,14 +1611,14 @@ function Lookup() {
               <span className="empty-icon">
                 <Search size={28} />
               </span>
-              <h3>Every message has a reference</h3>
+              <h3>{t("Every message has a reference")}</h3>
               <p>
-                Paste an ID above to see its latest status.
+                {t("Paste an ID above to see its latest status.")}
                 <br />
-                Only messages owned by your API key’s tenant are visible.
+                {t("Only messages owned by your API key’s tenant are visible.")}
               </p>
               <Link to="/dashboard" className="relay-text-link">
-                Compose your first message
+                {t("Compose your first message")}
                 <ArrowRight size={14} />
               </Link>
             </div>
@@ -1500,55 +1628,57 @@ function Lookup() {
       <div className="lookup-footnote">
         <ShieldCheck size={16} />
         <p>
-          There is no message listing endpoint yet. This console looks up one
-          known ID; it does not invent a send history.
+          {t(
+            "There is no message listing endpoint yet. This console looks up one known ID; it does not invent a send history.",
+          )}
         </p>
       </div>
     </>
   );
 }
 function Guide() {
+  useLocale();
   return (
     <>
       <PageHeading
-        eyebrow="RESOURCES"
-        title="A clear path for every message"
-        description="The essentials for working with your Relay360 API."
+        eyebrow={t("RESOURCES")}
+        title={t("A clear path for every message")}
+        description={t("The essentials for working with your Relay360 API.")}
       />
       <div className="guide-grid">
         <Card className="guide-panel">
-          <h2>Send. Keep the ID. Check the status.</h2>
+          <h2>{t("Send. Keep the ID. Check the status.")}</h2>
           <ol className="guide-steps">
             <li>
               <span className="step">1</span>
               <div>
-                <h3>Connect your API</h3>
+                <h3>{t("Connect your API")}</h3>
                 <p>
-                  Use your Relay360 API key. Your tenant is resolved by the
-                  server; there are no user accounts or team roles in this
-                  console.
+                  {t(
+                    "Use your Relay360 API key. Your tenant is resolved by the server; there are no user accounts or team roles in this console.",
+                  )}
                 </p>
               </div>
             </li>
             <li>
               <span className="step">2</span>
               <div>
-                <h3>Queue a single message</h3>
+                <h3>{t("Queue a single message")}</h3>
                 <p>
-                  Choose a configured sender and one recipient. Keep the same
-                  payload and idempotency key for any retry after an uncertain
-                  response.
+                  {t(
+                    "Choose a configured sender and one recipient. Keep the same payload and idempotency key for any retry after an uncertain response.",
+                  )}
                 </p>
               </div>
             </li>
             <li>
               <span className="step">3</span>
               <div>
-                <h3>Look up its reference</h3>
+                <h3>{t("Look up its reference")}</h3>
                 <p>
-                  The queued receipt is immutable. Use the returned message ID
-                  to read current status; acceptance does not prove recipient
-                  delivery.
+                  {t(
+                    "The queued receipt is immutable. Use the returned message ID to read current status; acceptance does not prove recipient delivery.",
+                  )}
                 </p>
               </div>
             </li>
@@ -1556,7 +1686,7 @@ function Guide() {
           <div className="endpoint">
             <span className="method">POST</span>
             <code>/v1/messages</code>
-            <span>Idempotency-Key required</span>
+            <span>{t("Idempotency-Key required")}</span>
           </div>
           <div className="endpoint">
             <span className="method read">GET</span>
@@ -1564,44 +1694,45 @@ function Guide() {
           </div>
         </Card>
         <Card className="guide-panel">
-          <h2>Match the channel’s requirements</h2>
+          <h2>{t("Match the channel’s requirements")}</h2>
           <div className="requirements">
             <h3>
               <Mail size={17} />
-              Email
+              {t("Email")}
             </h3>
             <p>
-              Transactional or promotional, with plain text, HTML source or a
-              configured dynamic template. Promotional email needs consent, no
-              suppression and an unsubscribe group/link.
+              {t(
+                "Transactional or promotional, with plain text, HTML source or a configured dynamic template. Promotional email needs consent, no suppression and an unsubscribe group/link.",
+              )}
             </p>
             <h3>
               <MessageCircle size={17} />
               WhatsApp
             </h3>
             <p>
-              Use an approved Business template with exact named parameters.
-              Category comes from server configuration: utility/authentication
-              need opt-in; marketing also needs promotional permission.
+              {t(
+                "Use an approved Business template with exact named parameters. Category comes from server configuration: utility/authentication need opt-in; marketing also needs promotional permission.",
+              )}
             </p>
             <h3>
               <Smartphone size={17} />
               SMS
             </h3>
             <p>
-              A configured sender, an E.164 phone number and a text body up to
-              1,600 characters. There is no promotional-purpose field for SMS.
+              {t(
+                "A configured sender, an E.164 phone number and a text body up to 1,600 characters. There is no promotional-purpose field for SMS.",
+              )}
             </p>
           </div>
         </Card>
       </div>
       <Card className="guide-panel status-guide">
-        <h2>What the statuses actually mean</h2>
+        <h2>{t("What the statuses actually mean")}</h2>
         <div className="status-list">
           {Object.entries(statusInfo).map(([status, info]) => (
             <div key={status}>
               <Badge status={status as MessageStatus["status"]} />
-              <p>{info.detail}</p>
+              <p>{t(info.detail)}</p>
             </div>
           ))}
         </div>
@@ -1609,79 +1740,89 @@ function Guide() {
       <div className="notice subtle">
         <CircleHelp size={19} />
         <p>
-          Workspace settings provide team access, branding, domains and API
-          keys. Message lists, usage metrics and billing remain unavailable.
-          Provider callbacks and automatic reconciliation are not implemented.
+          {t(
+            "Workspace settings provide team access, branding, domains and API keys. Message lists, usage metrics and billing remain unavailable. Provider callbacks and automatic reconciliation are not implemented.",
+          )}
         </p>
       </div>
     </>
   );
 }
 function Landing() {
+  useLocale();
   const customer = useCustomer();
   return (
     <ThemeRoot
       defaultTheme="system"
       storageKey="relay360-theme"
+      paletteStorageKey="relay360-palette"
       className="relay-landing"
     >
       <header>
         <strong>Relay360</strong>
-        <ModeSwitcher />
+        <LocalePicker />
+        <AppearancePicker label={t("Appearance")} />
         {customer.session.authenticated ? (
-          <Link to="/dashboard">Open dashboard</Link>
+          <Link to="/dashboard">{t("Open dashboard")}</Link>
         ) : (
-          <a href="/auth/login">Sign in</a>
+          <a href="/auth/login">{t("Sign in")}</a>
         )}
       </header>
       <main>
-        <span className="eyebrow">TRANSACTIONAL EMAIL FOR YOUR TEAM</span>
+        <span className="eyebrow">
+          {t("TRANSACTIONAL EMAIL FOR YOUR TEAM")}
+        </span>
         <h1>
-          Your application email.
+          {t("Your application email.")}
           <br />
-          One shared workspace.
+          {t("One shared workspace.")}
         </h1>
         <p>
-          Build reusable email templates, preview every detail, and send with
-          confidence from your verified domain.
+          {t(
+            "Build reusable email templates, preview every detail, and send with confidence from your verified domain.",
+          )}
         </p>
         <a
           className="landing-cta"
           href={customer.session.authenticated ? "/dashboard" : "/auth/login"}
         >
           {customer.session.authenticated
-            ? "Open your dashboard"
-            : "Get started"}
+            ? t("Open your dashboard")
+            : t("Get started")}
         </a>
         <div className="landing-features">
           <Card>
-            <h2>Design together</h2>
+            <h2>{t("Design together")}</h2>
             <p>
-              Build, preview and save templates with your team. Workspace access
-              keeps your work private.
+              {t(
+                "Build, preview and save templates with your team. Workspace access keeps your work private.",
+              )}
             </p>
           </Card>
           <Card>
-            <h2>Your brand and domain</h2>
+            <h2>{t("Your brand and domain")}</h2>
             <p>
-              Reuse your logo, colors and footer with verified sending
-              identities.
+              {t(
+                "Reuse your logo, colors and footer with verified sending identities.",
+              )}
             </p>
           </Card>
           <Card>
-            <h2>Connect your applications</h2>
+            <h2>{t("Connect your applications")}</h2>
             <p>
-              Use tenant-scoped keys for programmatic sends. Your dashboard
-              sign-in handles editing.
+              {t(
+                "Use tenant-scoped keys for programmatic sends. Your dashboard sign-in handles editing.",
+              )}
             </p>
           </Card>
         </div>
       </main>
-      <footer>Relay360 · Transactional messaging</footer>
+      <footer>{t("Relay360 · Transactional messaging")}</footer>
     </ThemeRoot>
   );
 }
 function UnknownRoute() {
+  useLocale();
   const customer = useCustomer();
   useEffect(() => {
     if (customer.ready)
@@ -1741,6 +1882,7 @@ const templatesRoute = createRoute({
   component: Templates,
 });
 function Templates() {
+  useLocale();
   const session = useSession();
   const customer = useCustomer();
   return (
@@ -1760,13 +1902,34 @@ function Templates() {
 const settingsRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/settings",
-  component: WorkspaceSettings,
+  component: () => <WorkspaceSettings />,
 });
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     landingRoute,
     dashboardRoute.addChildren([
       settingsRoute,
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/members",
+        component: () => <WorkspaceSettings page="members" />,
+      }),
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/branding",
+        component: () => <WorkspaceSettings page="branding" />,
+      }),
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/domains",
+        component: () => <WorkspaceSettings page="domains" />,
+      }),
+      createRoute({
+        getParentRoute: () => dashboardRoute,
+        path: "/settings/keys",
+        component: () => <WorkspaceSettings page="keys" />,
+      }),
+
       composeRoute,
       lookupRoute,
       guideRoute,
@@ -1783,10 +1946,13 @@ declare module "@tanstack/react-router" {
 }
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <CustomerProvider>
-        <RouterProvider router={router} />
-      </CustomerProvider>
-    </QueryClientProvider>
+    <SharedUIProvider>
+      <QueryClientProvider client={queryClient}>
+        <LocaleEffects />
+        <CustomerProvider>
+          <RouterProvider router={router} />
+        </CustomerProvider>
+      </QueryClientProvider>
+    </SharedUIProvider>
   </StrictMode>,
 );

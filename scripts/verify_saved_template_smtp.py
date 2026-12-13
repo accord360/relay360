@@ -29,7 +29,7 @@ try:
     created.append(smtp)
     run(['docker','run','-d','--name',smtp,'-p','127.0.0.1:0:25',image])
     for _ in range(100):
-        if subprocess.run(['docker','exec',postgres,'pg_isready','-U','postgres'],capture_output=True).returncode==0 and subprocess.run(['docker','exec',smtp,'postfix','status'],capture_output=True).returncode==0:break
+        if subprocess.run(['docker','exec',postgres,'pg_isready','-h','127.0.0.1','-U','postgres'],capture_output=True).returncode==0 and subprocess.run(['docker','exec',smtp,'postfix','status'],capture_output=True).returncode==0:break
         time.sleep(.2)
     else:raise RuntimeError('Disposable database/mailbox startup timed out')
     command=['python3',str(ROOT/'scripts/verify_saas.py'),'--auth360-binary',str(args.auth360_binary.resolve()),'--auth360-source',str(args.auth360_source.resolve()),'--postgres-container',postgres,'--postgres-port',str(port(postgres,5432)),'--dist',str(ROOT/'apps/web/dist'),'--template-smtp-container',smtp,'--template-smtp-port',str(port(smtp,25))]

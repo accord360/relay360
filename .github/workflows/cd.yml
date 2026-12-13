@@ -52,6 +52,8 @@ jobs:
   validate:
     needs: source
     uses: ./.github/workflows/ci.yml
+    secrets:
+      GH_PACKAGE_READ_WRITE: ${{ secrets.GH_PACKAGE_READ_WRITE }}
     permissions:
       contents: read
 
@@ -87,6 +89,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ matrix.image }}:sha-${{ needs.source.outputs.commit }}
+          secrets: ${{ matrix.name == 'web' && format('npm_token={0}', secrets.GH_PACKAGE_READ_WRITE) || '' }}
           labels: |
             org.opencontainers.image.source=https://github.com/accord360/relay360
             org.opencontainers.image.revision=${{ needs.source.outputs.commit }}

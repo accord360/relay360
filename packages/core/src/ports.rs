@@ -62,6 +62,18 @@ pub enum PromotionalPermission {
 }
 
 pub trait SendPolicyStore: Send + Sync {
+    /// Queue-only policies have no recipient links.
+    fn unsubscribe<'a>(&'a self, _token: &'a str) -> PortFuture<'a, Result<bool, StorageError>> {
+        Box::pin(async { Ok(false) })
+    }
+    fn email_unsubscribed<'a>(
+        &'a self,
+        _tenant: &'a TenantId,
+        _recipient: &'a str,
+    ) -> PortFuture<'a, Result<bool, StorageError>> {
+        Box::pin(async { Ok(false) })
+    }
+
     /// Additional configured channel requirements, checked at acceptance and dispatch.
     fn submission_is_allowed<'a>(
         &'a self,

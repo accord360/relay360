@@ -11,11 +11,38 @@
     }
   ],
   "paths": {
+    "/v1/unsubscribe/{token}": {
+      "parameters": [
+        {
+          "name": "token",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "pattern": "^[0-9a-f]{48}$" }
+        }
+      ],
+      "get": {
+        "operationId": "showEmailUnsubscribe",
+        "security": [],
+        "responses": {
+          "200": { "description": "HTML confirmation form. No preference changes." }
+        }
+      },
+      "post": {
+        "operationId": "unsubscribeEmail",
+        "security": [],
+        "summary": "Stop all email from the tenant for the mailbox identified by this opaque link",
+        "responses": {
+          "200": { "description": "Unsubscribed or already unsubscribed" },
+          "404": { "description": "Invalid link" },
+          "503": { "description": "Unable to save preference" }
+        }
+      }
+    },
     "/v1/messages": {
       "post": {
         "operationId": "sendMessage",
         "summary": "Queue a message for delivery",
-        "description": "A repeated key with the same normalized request returns the original acceptance response. Keys are scoped to the authenticated tenant and this operation. Idempotency receipts are retained for the lifetime of the configured store (indefinitely in PostgreSQL until operator deletion; until process exit in memory mode). A queued receipt is not evidence of provider acceptance or recipient delivery.",
+        "description": "A new email for a recipient unsubscribed from this tenant returns 403. A repeated key with the same normalized request returns the original acceptance response. Keys are scoped to the authenticated tenant and this operation. Idempotency receipts are retained for the lifetime of the configured store (indefinitely in PostgreSQL until operator deletion; until process exit in memory mode). A queued receipt is not evidence of provider acceptance or recipient delivery.",
         "parameters": [
           {
             "name": "Idempotency-Key",

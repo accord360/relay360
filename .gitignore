@@ -486,8 +486,6 @@ vite.config.ts.timestamp-*
 /delivery.json
 /relay360.sqlite*
 
-# Reproducible shared UI package distribution artifact
-!apps/web/vendor/*.tgz
 /apps/web/playwright-report/
 /apps/web/test-results/
 /infra/identity/.local/

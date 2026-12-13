@@ -99,6 +99,9 @@ pub struct EmailTemplate {
     /// Operator attests that the approved dynamic template includes the ASM unsubscribe link.
     #[serde(default)]
     pub has_unsubscribe_link: bool,
+    /// The template displays the reserved Relay360 opt-out URL.
+    #[serde(default)]
+    pub has_relay360_unsubscribe_link: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -200,10 +203,12 @@ impl Configuration {
                     for (alias, t) in templates {
                         validate_template(alias, &t.id, &t.parameters)?;
                         if !t.id.starts_with("d-")
-                            || t.parameters.iter().any(|name| name == "subject")
+                            || t.parameters
+                                .iter()
+                                .any(|name| name == "subject" || name == "relay360_unsubscribe_url")
                         {
                             return Err(
-                                "email templates must be dynamic; subject is reserved".into()
+                                "email templates must be dynamic; subject and relay360_unsubscribe_url are reserved".into()
                             );
                         }
                     }
@@ -271,7 +276,7 @@ impl Configuration {
             PromotionalPermission::NoConsent
         }
     }
-    fn allows(&self, tenant: &str, request: &SendRequest) -> bool {
+    fn allows(&self, tenant: &str, request: &SendRequest, require_link: bool) -> bool {
         let Some(sender) = self.sender(tenant, request.sender_id(), request.channel()) else {
             return false;
         };
@@ -305,6 +310,7 @@ impl Configuration {
                     } => templates.get(template_id).is_some_and(|t| {
                         exact_parameters(&t.parameters, parameters)
                             && (!promo || t.has_unsubscribe_link)
+                            && (!require_link || t.has_relay360_unsubscribe_link)
                     }),
                     _ => true,
                 }
@@ -374,6 +380,7 @@ pub async fn import_policy(store: &dyn SettingsStore, path: &Path) -> Result<(),
 }
 
 pub struct ConfiguredProviders {
+    unsubscribe_origin: Option<String>,
     workspace_store: Option<Arc<super::repositories::PostgresStore>>,
     configuration: ConfigurationSource,
     simulated: bool,
@@ -521,6 +528,7 @@ impl ConfiguredProviders {
             .connect_timeout(Duration::from_secs(5))
             .build()?;
         Ok(Self {
+            unsubscribe_origin: None,
             workspace_store: None,
             configuration,
             simulated,
@@ -530,6 +538,18 @@ impl ConfiguredProviders {
             credentials,
         })
     }
+    pub fn with_unsubscribe_origin(mut self, origin: &str) -> Result<Self, StorageError> {
+        let url = reqwest::Url::parse(origin)?;
+        if self.workspace_store.is_none()
+            || url.scheme() != "https"
+            || url.origin().ascii_serialization() != origin.trim_end_matches('/')
+        {
+            return Err("unsubscribe requires PostgreSQL and a canonical HTTPS origin".into());
+        }
+        self.unsubscribe_origin = Some(url.origin().ascii_serialization());
+        Ok(self)
+    }
+
     pub fn with_workspace_store(mut self, store: Arc<super::repositories::PostgresStore>) -> Self {
         self.workspace_store = Some(store);
         self
@@ -572,7 +592,7 @@ impl ConfiguredProviders {
         let request = submission.request();
         let tenant = attempt.message_key.tenant_id();
         // Repeat channel policy here so a changed configuration cannot bypass the runtime gate.
-        if !config.allows(tenant, request) {
+        if !config.allows(tenant, request, self.unsubscribe_origin.is_some()) {
             return SubmissionOutcome::RejectedPermanent;
         }
         let Some(sender) = config.sender(tenant, request.sender_id(), request.channel()) else {
@@ -595,9 +615,19 @@ impl ConfiguredProviders {
                 provider_message_id: format!("simulated_{}", attempt.attempt_id),
             };
         }
+        let link = match (&self.unsubscribe_origin, &self.workspace_store, request) {
+            (Some(origin), Some(store), SendRequest::Email { to, .. }) => {
+                match store.email_token(tenant, to).await {
+                    Ok(Some(token)) => Some(format!("{origin}/v1/unsubscribe/{token}")),
+                    Ok(None) => return SubmissionOutcome::Suppressed,
+                    Err(_) => return SubmissionOutcome::RejectedRetryable,
+                }
+            }
+            _ => None,
+        };
         if let Provider::Smtp(config) = &sender.provider {
             return config
-                .send(attempt, request, self.credentials.as_ref())
+                .send(attempt, request, self.credentials.as_ref(), link.as_deref())
                 .await;
         }
         let Some(name) = sender.provider.credential() else {
@@ -637,18 +667,25 @@ impl ConfiguredProviders {
                     EmailContent::SavedTemplate { .. } => {
                         return SubmissionOutcome::RejectedPermanent;
                     }
-                    EmailContent::Text { body } => {
-                        payload["content"] = json!([{"type":"text/plain","value":if promo {format!("{body}\n\nUnsubscribe: <%asm_group_unsubscribe_raw_url%>")} else {body.clone()}}])
-                    }
-                    EmailContent::Html { body } => {
-                        payload["content"] = json!([{"type":"text/html","value":if promo {format!("{body}<p><a href=\"<%asm_group_unsubscribe_raw_url%>\">Unsubscribe</a></p>")} else {body.clone()}}])
+                    EmailContent::Text { body } | EmailContent::Html { body } => {
+                        let html = matches!(content, EmailContent::Html { .. });
+                        let url = link
+                            .as_deref()
+                            .or_else(|| promo.then_some("<%asm_group_unsubscribe_raw_url%>"));
+                        let mime = if html { "text/html" } else { "text/plain" };
+                        payload["content"] =
+                            json!([{"type":mime,"value":email_body(body,html,url)}]);
                     }
                     EmailContent::Template {
                         template_id,
                         parameters,
                     } => {
-                        payload["template_id"] = json!(templates[template_id].id);
                         payload["personalizations"][0]["dynamic_template_data"] = json!(parameters);
+                        if let Some(url) = &link {
+                            payload["personalizations"][0]["dynamic_template_data"]["relay360_unsubscribe_url"] =
+                                json!(url);
+                        }
+                        payload["template_id"] = json!(templates[template_id].id);
                         payload["personalizations"][0]["dynamic_template_data"]["subject"] =
                             json!(subject);
                     }
@@ -725,7 +762,44 @@ impl ConfiguredProviders {
         normalize(response, request.channel()).await
     }
 }
+pub(super) fn email_body(body: &str, html: bool, link: Option<&str>) -> String {
+    match link {
+        None => body.to_owned(),
+        Some(url) if !html => format!("{body}\n\nUnsubscribe from all emails: {url}"),
+        Some(url) => {
+            let footer = format!(r#"<p><a href="{url}">Unsubscribe from all emails</a></p>"#);
+            let lower = body.to_ascii_lowercase();
+            let at = lower
+                .rfind("</body>")
+                .or_else(|| lower.rfind("</html>"))
+                .unwrap_or(body.len());
+            format!("{}{}{}", &body[..at], footer, &body[at..])
+        }
+    }
+}
+
 impl SendPolicyStore for ConfiguredProviders {
+    fn unsubscribe<'a>(&'a self, token: &'a str) -> PortFuture<'a, Result<bool, StorageError>> {
+        Box::pin(async move {
+            match &self.workspace_store {
+                Some(store) => store.unsubscribe(token).await,
+                None => Ok(false),
+            }
+        })
+    }
+    fn email_unsubscribed<'a>(
+        &'a self,
+        tenant: &'a TenantId,
+        recipient: &'a str,
+    ) -> PortFuture<'a, Result<bool, StorageError>> {
+        Box::pin(async move {
+            match &self.workspace_store {
+                Some(store) => store.email_unsubscribed(tenant.as_str(), recipient).await,
+                None => Ok(false),
+            }
+        })
+    }
+
     fn sender_is_enabled<'a>(
         &'a self,
         tenant: &'a TenantId,
@@ -766,10 +840,8 @@ impl SendPolicyStore for ConfiguredProviders {
             if !self.channels.enabled(request.channel()) {
                 return Ok(false);
             }
-            Ok(self
-                .read_configuration()
-                .await?
-                .allows(tenant.as_str(), request))
+            let config = self.read_configuration().await?;
+            Ok(config.allows(tenant.as_str(), request, self.unsubscribe_origin.is_some()))
         })
     }
 }
@@ -823,5 +895,26 @@ async fn normalize(
             provider_message_id,
         },
         None => SubmissionOutcome::AcceptanceUnknown,
+    }
+}
+
+#[cfg(test)]
+mod unsubscribe_tests {
+    use super::email_body;
+
+    #[test]
+    fn footer_is_inside_html_and_preserves_plain_text() {
+        let url = "https://mail.example.org/v1/unsubscribe/example";
+        assert_eq!(
+            email_body("<HTML><BODY>Hello</BODY></HTML>", true, Some(url)),
+            format!(
+                r#"<HTML><BODY>Hello<p><a href="{url}">Unsubscribe from all emails</a></p></BODY></HTML>"#
+            )
+        );
+        assert_eq!(
+            email_body("Hello", false, Some(url)),
+            format!("Hello\n\nUnsubscribe from all emails: {url}")
+        );
+        assert_eq!(email_body("Hello", false, None), "Hello");
     }
 }

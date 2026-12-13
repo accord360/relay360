@@ -39,12 +39,55 @@ impl PostgresStore {
             .await?;
         tx.batch_execute(include_str!("migrations/0004_workspaces.sql"))
             .await?;
+        tx.batch_execute(include_str!("migrations/0005_email_preferences.sql"))
+            .await?;
+        tx.batch_execute(include_str!("migrations/0006_personal_workspaces.sql"))
+            .await?;
         tx.commit().await?;
         Ok(Self {
             client: Mutex::new(client),
             config,
         })
     }
+    pub(crate) async fn email_unsubscribed(
+        &self,
+        tenant: &str,
+        recipient: &str,
+    ) -> Result<bool, StorageError> {
+        Ok(self.client().await?.query_opt(
+            "SELECT 1 FROM email_preferences WHERE tenant_id=$1 AND recipient=$2 AND unsubscribed_at IS NOT NULL",
+            &[&tenant, &recipient.to_ascii_lowercase()]
+        ).await?.is_some())
+    }
+
+    pub(crate) async fn unsubscribe(&self, token: &str) -> Result<bool, StorageError> {
+        Ok(self.client().await?.execute(
+            "UPDATE email_preferences SET unsubscribed_at=COALESCE(unsubscribed_at, now()) WHERE token=$1",
+            &[&token]
+        ).await? == 1)
+    }
+
+    /// Never rotate previously mailed links or reset a concurrent opt-out.
+    pub(crate) async fn email_token(
+        &self,
+        tenant: &str,
+        recipient: &str,
+    ) -> Result<Option<String>, StorageError> {
+        let recipient = recipient.to_ascii_lowercase();
+        let client = self.client().await?;
+        let mut bytes = [0u8; 24];
+        getrandom::fill(&mut bytes)?;
+        let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        client.execute(
+            "INSERT INTO email_preferences(tenant_id,recipient,token) VALUES($1,$2,$3) ON CONFLICT (tenant_id,recipient) DO NOTHING",
+            &[&tenant, &recipient, &token]
+        ).await?;
+        Ok(client.query_opt(
+            "SELECT token FROM email_preferences WHERE tenant_id=$1 AND recipient=$2 AND unsubscribed_at IS NULL",
+            &[&tenant, &recipient]
+        ).await?.map(|row| row.get(0)))
+    }
+
     async fn new_client(config: &Config) -> Result<Client, StorageError> {
         let (client, connection) = config.connect(NoTls).await?;
         tokio::spawn(async move {

@@ -1,6 +1,9 @@
 """Meaningful startup policy/secret boundary checks; no Docker or live SMTP required."""
 
 import importlib.util
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -103,6 +106,44 @@ class SendingConfigurationTests(unittest.TestCase):
         with self.assertRaises(module.ConfigurationError) as error:
             module.configure(self.env)
         self.assertNotIn("canary", str(error.exception))
+
+    def test_blank_and_control_containing_private_files_fail_closed(self):
+        for name in ("POSTGRES_PASSWORD", "SMTP_AUTH_USERNAME", "SMTP_AUTH_PASSWORD"):
+            path = Path(self.env[name + "_FILE"])
+            original = path.read_bytes()
+            for value in (
+                " " * 30,
+                "private-canary\x00" + "x" * 24,
+                "private-canary" + "x" * 24 + "\r",
+                "private-canary\t" + "x" * 24,
+                "private-canary\x7f" + "x" * 24,
+            ):
+                with self.subTest(name=name, value=repr(value)):
+                    path.write_text(value)
+                    with self.assertRaises(module.ConfigurationError) as error:
+                        module.configure(self.env)
+                    self.assertNotIn("canary", str(error.exception))
+            path.write_bytes(original)
+
+    def test_valid_private_credential_punctuation_is_preserved(self):
+        value = " smtp-punctuation$'\"=:#?@ valid "
+        Path(self.env["SMTP_AUTH_PASSWORD_FILE"]).write_text(value + "\n")
+        runtime, _ = module.configure(self.env)
+        self.assertEqual(runtime["SMTP_AUTH_PASSWORD"], value)
+
+    def test_regular_entrypoint_rejects_nul_without_traceback_or_disclosure(self):
+        Path(self.env["SMTP_AUTH_PASSWORD_FILE"]).write_bytes(b"private-canary\x00value")
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "infra/sending/entrypoint.py")],
+            env={**os.environ, **self.env},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Sending configuration unavailable", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertNotIn("private-canary", result.stdout + result.stderr)
 
     def test_implicit_tls_is_supported_but_short_service_keys_are_rejected(self):
         _, policy = module.configure(

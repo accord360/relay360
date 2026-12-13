@@ -26,6 +26,7 @@ services:
     stop_grace_period: 25s
     security_opt: [no-new-privileges:true]
     environment:
+      RELAY360_UNSUBSCRIBE_ORIGIN: ${RELAY360_UNSUBSCRIBE_ORIGIN:-}
       RELAY360_SENDING_ENVIRONMENT: production
       RELAY360_API_KEY_FILE: /run/secrets/service-key
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password

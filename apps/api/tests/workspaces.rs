@@ -130,7 +130,7 @@ async fn workspace_authority_is_durable_and_never_uses_email_as_identity() {
             .as_array()
             .unwrap()
             .len(),
-        2
+        3
     );
     assert_eq!(
         call(
@@ -486,4 +486,37 @@ async fn saved_template_branding_is_snapshotted_and_replay_preserves_it() {
         .unwrap()
         .get(0);
     assert!(changed.contains("Changed footer"));
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL"]
+async fn personal_workspace_is_unique_per_identity_and_independent_of_names() {
+    let db = common::database_url().await;
+    let store = PostgresStore::connect(&db).await.unwrap();
+    let alice = identity("alice", "same@example.test");
+    let bob = identity("bob", "same@example.test");
+    let team = store
+        .create_workspace(&alice, "Personal Workspace")
+        .await
+        .unwrap();
+    let (first, second) = tokio::join!(store.customer_me(&alice), store.customer_me(&alice));
+    let me = first.unwrap();
+    assert_eq!(me, second.unwrap());
+    let personal = me["personal_workspace"].as_str().unwrap();
+    assert_ne!(team["id"], personal);
+    assert_eq!(me["workspaces"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        store.workspace_role(&alice, personal).await.unwrap(),
+        WorkspaceRole::Owner
+    );
+    let other = store.customer_me(&bob).await.unwrap();
+    assert_ne!(other["personal_workspace"], personal);
+    assert_eq!(other["workspaces"].as_array().unwrap().len(), 1);
+    assert_eq!(other["workspaces"][0]["name"], "Personal Workspace");
+    assert!(store.workspace_role(&bob, personal).await.is_err());
+    let renamed = identity("alice", "new@example.test");
+    assert_eq!(
+        store.customer_me(&renamed).await.unwrap()["personal_workspace"],
+        personal
+    );
 }

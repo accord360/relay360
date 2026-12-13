@@ -22,10 +22,19 @@ def required(env, name):
 
 def secret(env, name):
     try:
-        value = Path(required(env, name + "_FILE")).read_text().removesuffix("\n")
+        value = (
+            Path(required(env, name + "_FILE"))
+            .read_bytes()
+            .decode("utf-8")
+            .removesuffix("\n")
+        )
     except (OSError, UnicodeError):
         raise ConfigurationError(name + "_FILE") from None
-    if not value or "\n" in value or "\r" in value or len(value) > 4096:
+    if (
+        not value.strip()
+        or re.search(r"[\x00-\x1f\x7f]", value)
+        or len(value) > 4096
+    ):
         raise ConfigurationError(name + "_FILE")
     return value
 
@@ -83,6 +92,7 @@ def configure(env):
         RELAY360_API_KEY=key,
         RELAY360_TENANT="auth360-identity",
         RELAY360_DELIVERY_MODE="live",
+        RELAY360_UNSUBSCRIBE_ORIGIN=env.get("RELAY360_UNSUBSCRIBE_ORIGIN", ""),
         RELAY360_ENABLE_SMS="false",
         RELAY360_ENABLE_WHATSAPP="false",
         RELAY360_DATABASE_URL="postgresql://relay360:"

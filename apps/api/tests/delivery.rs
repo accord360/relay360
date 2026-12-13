@@ -93,7 +93,7 @@ async fn serve(router: Router) -> Server {
 fn configuration() -> Value {
     json!({"senders":[
         {"tenant":"alpha","id":"mail","verified":true,"provider":{"type":"sendgrid","api_key_env":"SG_TEST","from":"sender@example.test","unsubscribe_group_id":42,
-            "templates":{"welcome":{"id":"d-fixture","parameters":["name"],"has_unsubscribe_link":true}}}},
+            "templates":{"welcome":{"id":"d-fixture","parameters":["name"],"has_unsubscribe_link":true,"has_relay360_unsubscribe_link":true}}}},
         {"tenant":"alpha","id":"wa","verified":true,"provider":{"type":"gupshup","api_key_env":"WA_TEST","source":"+15555550100","app_name":"FixtureApp","templates":{
             "order":{"id":"utility-id","category":"utility","approved":true,"parameters":["z_order","a_name"]},
             "otp":{"id":"auth-id","category":"authentication","approved":true,"parameters":["code"]},
@@ -128,6 +128,7 @@ impl Harness {
                 .with_state(state.clone()),
         )
         .await;
+        let store = Arc::new(PostgresStore::connect(&database).await.unwrap());
         let providers = Arc::new(
             ConfiguredProviders::with_credentials_and_channels(
                 &config_path,
@@ -142,9 +143,11 @@ impl Harness {
                     whatsapp: true,
                 },
             )
+            .unwrap()
+            .with_workspace_store(store.clone())
+            .with_unsubscribe_origin("https://mail.example.test")
             .unwrap(),
         );
-        let store = Arc::new(PostgresStore::connect(&database).await.unwrap());
         let app = Arc::new(
             Application::new(store.clone(), providers.clone()).with_templates(store.clone()),
         );
@@ -249,10 +252,16 @@ async fn direct_http_and_sdk_cover_every_send_path_and_preserve_receipts() {
         promo["content"][0]["value"]
             .as_str()
             .unwrap()
-            .contains("<%asm_group_unsubscribe_raw_url%>")
+            .contains("https://mail.example.test/v1/unsubscribe/")
     );
     let template: Value = serde_json::from_slice(&requests[2].body).unwrap();
     assert_eq!(template["template_id"], "d-fixture");
+    assert!(
+        template["personalizations"][0]["dynamic_template_data"]["relay360_unsubscribe_url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://mail.example.test/v1/unsubscribe/")
+    );
     assert_eq!(
         template["personalizations"][0]["dynamic_template_data"]["name"],
         "Ada"
@@ -626,6 +635,23 @@ fn malformed_and_incompatible_provider_configuration_fails_closed() {
 async fn promotional_email_requires_unsubscribe_mapping_and_suppression_wins_over_consent() {
     let h = Harness::new().await;
     let client = h.client();
+    let mut config = configuration();
+    config["senders"][0]["provider"]["templates"]["welcome"]["has_relay360_unsubscribe_link"] =
+        json!(false);
+    h.update(config);
+    assert!(matches!(
+        client
+            .messages()
+            .send(
+                serde_json::from_value(cases()[2].clone()).unwrap(),
+                "no-relay-link"
+            )
+            .await,
+        Err(Error::Api {
+            status: StatusCode::FORBIDDEN,
+            ..
+        })
+    ));
     for index in [3, 5] {
         let mut config = configuration();
         config["senders"][0]["provider"]["unsubscribe_group_id"] = Value::Null;
@@ -869,6 +895,7 @@ async fn smtp_http_dispatch_maps_outcomes_and_replay_never_resends() {
             assert!(!h.dispatcher.dispatch_one().await.unwrap());
             let body = captured.lock().unwrap();
             assert!(body.contains("SMTP fixture"));
+            assert!(body.contains("Unsubscribe"), "{body}");
             assert!(body.contains("Message-ID: <attempt_"));
             assert!(body.contains("To: buyer@example.test"));
             if content["type"] == "text" {
@@ -1196,4 +1223,114 @@ async fn saved_template_survives_restart_and_smtp_dispatches_original_snapshot()
         .await,
         Err(relay360_application::ApplicationError::IdempotencyConflict)
     ));
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn unsubscribe_blocks_pending_and_future_mail_across_purposes() {
+    let h = Harness::new().await;
+    let client = h.client();
+    let request: SendRequest = serde_json::from_value(cases()[0].clone()).unwrap();
+    let receipt = client
+        .messages()
+        .send(request.clone(), "first")
+        .await
+        .unwrap();
+    assert!(h.dispatcher.dispatch_one().await.unwrap());
+    let mail: Value = serde_json::from_slice(&h.state.requests.lock().unwrap()[0].body).unwrap();
+    let url = mail["content"][0]["value"]
+        .as_str()
+        .unwrap()
+        .split_whitespace()
+        .last()
+        .unwrap();
+    let path = url
+        .strip_prefix("https://mail.example.test/v1/unsubscribe/")
+        .unwrap();
+    assert_eq!(path.len(), 48);
+    let endpoint = format!("{}/v1/unsubscribe/{path}", h.api.url);
+    let http = reqwest::Client::new();
+    assert!(
+        http.get(&endpoint)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap()
+            .contains("method=\"post\"")
+    );
+    assert_eq!(
+        http.post(format!("{}/v1/unsubscribe/{}", h.api.url, "0".repeat(48)))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    let pending = client
+        .messages()
+        .send(request.clone(), "pending")
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        assert_eq!(http.post(&endpoint).send().await.unwrap().status(), 200);
+    }
+    assert!(h.dispatcher.dispatch_one().await.unwrap());
+    assert_eq!(
+        client
+            .messages()
+            .get(&pending.message_id)
+            .await
+            .unwrap()
+            .status,
+        DeliveryStatus::Suppressed
+    );
+    assert_eq!(
+        client.messages().send(request, "first").await.unwrap(),
+        receipt
+    );
+    for mut value in cases().into_iter().take(6) {
+        if value["purpose"] == "transactional" {
+            value["to"] = json!("BUYER@example.test");
+        }
+        assert_eq!(
+            http.post(format!("{}/v1/messages", h.api.url))
+                .bearer_auth("alpha-key")
+                .header("idempotency-key", "new")
+                .json(&value)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+    }
+    assert_eq!(h.state.requests.lock().unwrap().len(), 1);
+    let mut other = cases()[0].clone();
+    other["to"] = json!("other@example.test");
+    client
+        .messages()
+        .send(serde_json::from_value(other).unwrap(), "other")
+        .await
+        .unwrap();
+    let db = PostgresStore::connect(&h.database).await.unwrap();
+    let providers = ConfiguredProviders::with_credentials_and_channels(
+        &h.config_path,
+        Endpoints::default(),
+        Arc::new(Secrets),
+        ChannelAvailability::default(),
+    )
+    .unwrap()
+    .with_workspace_store(Arc::new(db));
+    use relay360_core::ports::SendPolicyStore;
+    for tenant in ["alpha", "beta"] {
+        assert_eq!(
+            providers
+                .email_unsubscribed(&TenantId::new(tenant).unwrap(), "buyer@example.test")
+                .await
+                .unwrap(),
+            tenant == "alpha"
+        );
+    }
 }

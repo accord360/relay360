@@ -22,6 +22,7 @@ services:
       RELAY360_TENANT: ${RELAY360_TENANT:-local}
       RELAY360_DATABASE_URL: postgresql://relay360:${RELAY360_POSTGRES_PASSWORD:-relay360-local-db-password}@db:5432/relay360?sslmode=disable
       RELAY360_DELIVERY_CONFIG: /etc/relay360/bootstrap.json
+      RELAY360_UNSUBSCRIBE_ORIGIN: ${RELAY360_UNSUBSCRIBE_ORIGIN:-}
       RELAY360_DELIVERY_MODE: ${RELAY360_DELIVERY_MODE:-simulate}
       RELAY360_ENABLE_SMS: ${RELAY360_ENABLE_SMS:-false}
       RELAY360_ENABLE_WHATSAPP: ${RELAY360_ENABLE_WHATSAPP:-false}
@@ -69,6 +70,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      secrets: [npmrc]
     init: true
     restart: unless-stopped
     environment:
@@ -125,3 +127,8 @@ volumes:
   relay360-postgres-data:
   smtp-mailbox:
   smtp-queue:
+
+# Package credential is available only to the web build, never service runtime.
+secrets:
+  npmrc:
+    file: ${RELAY360_NPMRC_FILE:-${HOME}/.npmrc}

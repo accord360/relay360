@@ -310,6 +310,8 @@ export function createDashboardAuth(input = {}, dependencies = {}) {
         const response = await backend(session, "/dashboard/me");
         if (!response.ok) throw Error();
         const current = await response.json();
+        if (!session.workspace && current.personal_workspace)
+          session.workspace = current.personal_workspace;
         if (
           session.workspace &&
           !current.workspaces?.some(
@@ -441,33 +443,36 @@ export function createDashboardAuth(input = {}, dependencies = {}) {
         res.end();
         return true;
       }
+      if (url.pathname === "/auth/logout" && req.method === "POST") {
+        const key = digest(cookie(req, sessionName));
+        const session = sessions.get(key);
+        sessions.delete(key);
+        setCookie(res, sessionName, "", 0);
+        if (session)
+          try {
+            const revoke = config.issuer + "/oauth/revoke";
+            await upstreamJson(endpoint(revoke), {
+              method: "POST",
+              headers: {
+                Authorization:
+                  "Basic " +
+                  Buffer.from(
+                    config.clientId + ":" + config.clientSecret,
+                  ).toString("base64"),
+                "Content-Type": "application/x-www-form-urlencoded",
+              },
+              body: new URLSearchParams({
+                token: session.accessToken,
+                token_type_hint: "access_token",
+              }),
+            });
+          } catch {}
+        json(res, 200, { ok: true });
+        return true;
+      }
       const session = await sessionFor(req);
       if (!session) {
         json(res, 401, { message: "Sign in to your Relay360 account." });
-        return true;
-      }
-      if (url.pathname === "/auth/logout" && req.method === "POST") {
-        sessions.delete(digest(cookie(req, sessionName)));
-        setCookie(res, sessionName, "", 0);
-        try {
-          const revoke = config.issuer + "/oauth/revoke";
-          await upstreamJson(endpoint(revoke), {
-            method: "POST",
-            headers: {
-              Authorization:
-                "Basic " +
-                Buffer.from(
-                  config.clientId + ":" + config.clientSecret,
-                ).toString("base64"),
-              "Content-Type": "application/x-www-form-urlencoded",
-            },
-            body: new URLSearchParams({
-              token: session.accessToken,
-              token_type_hint: "access_token",
-            }),
-          });
-        } catch {}
-        json(res, 200, { ok: true });
         return true;
       }
       if (url.pathname === "/auth/workspace" && req.method === "POST") {

@@ -39,6 +39,10 @@ impl Application {
         }
     }
 
+    pub async fn unsubscribe(&self, token: &str) -> Result<bool, ApplicationError> {
+        Ok(self.policy.unsubscribe(token).await?)
+    }
+
     pub fn with_templates(
         mut self,
         templates: Arc<dyn relay360_core::ports::TemplateStore>,

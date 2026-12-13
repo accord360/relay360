@@ -20,6 +20,12 @@ pub(crate) async fn check(
         return Err(ApplicationError::SenderUnavailable);
     }
 
+    if let SendRequest::Email { to, .. } = request
+        && store.email_unsubscribed(tenant, to).await?
+    {
+        return Err(ApplicationError::RecipientSuppressed);
+    }
+
     if let SendRequest::Email {
         to,
         purpose: EmailPurpose::Promotional,

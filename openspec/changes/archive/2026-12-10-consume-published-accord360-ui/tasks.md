@@ -1,0 +1,4 @@
+- [x] 1. Verify publication/auth access metadata; switch dependency, lockfile and updater to the registry.
+- [x] 2. Secure npm, Docker/Compose and workflow package authentication; document local/CI access requirements.
+- [x] 3. Preserve and verify shared controls, host locale and editor behavior, with a cached-release verification if local auth is unavailable.
+- [x] 4. Record exact verification, access blockers and preserved unrelated work; validate artifacts.

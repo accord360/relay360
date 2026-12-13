@@ -18,3 +18,7 @@ apps/web/playwright-report
 
 infra/sending/.local
 infra/dashboard/.local
+
+# Private npm auth must remain outside the build context.
+**/.npmrc.private
+**/.npmrc.local

@@ -56,16 +56,22 @@ impl LocalApi {
                         .map_err(|_| "RELAY360_OIDC_ISSUER required for dashboard")?;
                     api_keys = api_keys.with_dashboard(store.clone(), &gateway, &issuer)?;
                 }
-                let providers = Arc::new(
-                    ConfiguredProviders::from_database_with_channels(
-                        store.clone(),
-                        std::path::Path::new(&path),
-                        mode == "simulate",
-                        channels,
-                    )
-                    .await?
-                    .with_workspace_store(store.clone()),
-                );
+                let mut providers = ConfiguredProviders::from_database_with_channels(
+                    store.clone(),
+                    std::path::Path::new(&path),
+                    mode == "simulate",
+                    channels,
+                )
+                .await?
+                .with_workspace_store(store.clone());
+                if let Some(origin) =
+                    env::var_os("RELAY360_UNSUBSCRIBE_ORIGIN").filter(|s| !s.is_empty())
+                {
+                    providers = providers.with_unsubscribe_origin(
+                        origin.to_str().ok_or("invalid unsubscribe origin")?,
+                    )?;
+                }
+                let providers = Arc::new(providers);
                 (
                     Arc::new(
                         Application::new(store.clone(), providers.clone())

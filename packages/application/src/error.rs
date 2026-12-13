@@ -22,7 +22,7 @@ impl fmt::Display for ApplicationError {
             Self::PromotionalConsentRequired => {
                 "recipient consent is required for promotional email"
             }
-            Self::RecipientSuppressed => "recipient is suppressed for promotional email",
+            Self::RecipientSuppressed => "recipient is suppressed for email",
             Self::IdempotencyConflict => "idempotency key was used for a different request",
             Self::MessageNotFound => "message not found",
             Self::TemplateNotFound => "email template not found",

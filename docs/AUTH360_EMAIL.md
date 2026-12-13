@@ -44,6 +44,8 @@ docker compose --env-file /private/sending/deployment.env -f infra/sending/compo
 
 Validation reads private files without printing values. It checks the deployment shape and startup policy, not DNS ownership, SMTP credentials with the provider, network reachability or inbox delivery. Pin the built `SENDING_IMAGE` to your reviewed release in deployment. Back up the durable volume and its original secrets; never use `down --volumes` for a real installation. The API key/tenant identity and policy are pinned in the database: silently replacing a key, sender or database password is not a rotation mechanism. Use a coordinated operator migration/policy import and database password rotation; service-key rotation is not exposed as a self-service operation in this release.
 
+Private credential files must contain UTF-8 text with no ASCII control characters (including NUL, CR, tabs and DEL); one terminal LF is allowed. Whitespace-only files are rejected. Valid punctuation and surrounding spaces in a nonblank password are preserved, never silently trimmed. Startup and offline validation reject malformed files with sanitized errors before launching the API.
+
 The generated policy grants one operator-owned tenant one verified SMTP sender and no phone workflows. SMTP supports transactional text/HTML; unsupported promotional sends fail closed. This dedicated internal operator policy is distinct from customer workspace DNS verification. Auth360 cannot choose another sender address, tenant or provider in the message payload. Restrict database/backups and encrypt disks: queued identity-email bodies contain short-lived sensitive links; Relay360's existing durable payload storage is not application-encrypted. Do not log bodies, links, Authorization headers or private environment files at an ingress.
 
 ## Submission contract and retry boundary
@@ -69,6 +71,7 @@ HTTP 202 returns `{ "message_id": "...", "status": "queued" }` only after the re
 
 ```sh
 python3 scripts/test_sending_config.py
+python3 scripts/test_sending_deployment.py
 python3 scripts/verify_sending.py
 ```
 

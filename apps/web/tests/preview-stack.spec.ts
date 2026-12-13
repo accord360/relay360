@@ -56,6 +56,7 @@ test("real draft preview and authenticated queue-only sending", async ({
     page.getByText("Template saved. Future sends use this version."),
   ).toBeVisible();
   await page.getByRole("button", { name: "New template" }).click();
+  await page.getByRole("button", { name: /^Browse templates/ }).click();
   await page
     .locator(".template-list-item")
     .filter({ hasText: "welcome" })

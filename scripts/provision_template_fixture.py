@@ -41,5 +41,6 @@ else:
     body=content.get_content()
     assert message['Subject']=='Account confirmation for Alex'
     assert message['From']=='fixture@relay360.test' and message['To']=='fixture@relay360.test'
+    assert '/relay-logo.svg' in body and '#224466' in body
     assert 'Confirm Alex' in body and 'https://example.test/confirm' in body and 'Verification footer' in body
     print(json.dumps({'matches':1,'subject':str(message['Subject']),'body_verified':True}))

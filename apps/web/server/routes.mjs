@@ -4,6 +4,10 @@ const protectedPaths = new Set([
   "/dashboard/templates",
   "/dashboard/guide",
   "/dashboard/settings",
+  "/dashboard/settings/members",
+  "/dashboard/settings/branding",
+  "/dashboard/settings/domains",
+  "/dashboard/settings/keys",
 ]);
 const legacy = new Map([
   ["/templates", "/dashboard/templates"],
@@ -14,6 +18,29 @@ const legacy = new Map([
 export async function guardFrontend(req, res, auth) {
   const url = new URL(req.url || "/", "http://localhost");
   const path = url.pathname.replace(/\/$/, "") || "/";
+  // The sandbox inherits the dashboard CSP. Serve only the validated brand
+  // color as CSS, without receiving the email body or any session data.
+  if (path.startsWith("/assets/email-brand/")) {
+    const color = /^\/assets\/email-brand\/([0-9a-f]{6})\.css$/i.exec(
+      path,
+    )?.[1];
+    if (!color || !["GET", "HEAD"].includes(req.method)) {
+      res.writeHead(404);
+      res.end();
+      return true;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, max-age=86400",
+    });
+    res.end(
+      req.method === "HEAD"
+        ? undefined
+        : `body > .relay-email-brand { border-top: 4px solid #${color}; padding: 24px; }`,
+    );
+    return true;
+  }
   if (
     path === "/" ||
     path === "/healthz" ||

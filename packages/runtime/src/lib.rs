@@ -44,6 +44,7 @@ impl Dispatcher {
             }
             Err(_) => (DeliveryStatus::Suppressed, None),
             Ok(()) => match self.gateway.submit(&job.attempt, &job.submission).await {
+                SubmissionOutcome::Suppressed => (DeliveryStatus::Suppressed, None),
                 SubmissionOutcome::Accepted {
                     provider_message_id,
                 } => (DeliveryStatus::Submitted, Some(provider_message_id)),
