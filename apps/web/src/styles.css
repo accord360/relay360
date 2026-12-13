@@ -33,9 +33,11 @@ svg {
   place-items: center;
   width: 39px;
   height: 39px;
-  background: var(--a360-accent);
-  color: var(--a360-accent-text);
+  overflow: hidden;
   border-radius: var(--a360-radius);
+}
+.relay-brand img {
+  border-radius: 8px;
 }
 .relay-brand small {
   display: block;

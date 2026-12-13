@@ -547,7 +547,7 @@ function Shell() {
           brand={
             <Link to="/dashboard" className="relay-brand">
               <span>
-                <Send size={22} />
+                <img src="/favicon.svg" alt="" width="39" height="39" />
               </span>
               <span>
                 Relay360<small>{t("Messaging console")}</small>
@@ -575,7 +575,7 @@ function Shell() {
             )}
           </div>
           <footer className="relay-footer">
-            <span>{t("Relay360 developer console")}</span>
+            <span>{t("An Accord360 product")}</span>
             <span>{t("Single-recipient messaging · API v1")}</span>
           </footer>
         </ConsoleShell>
@@ -1759,7 +1759,10 @@ function Landing() {
       className="relay-landing"
     >
       <header>
-        <strong>Relay360</strong>
+        <strong className="relay-brand">
+          <img src="/favicon.svg" alt="" width="39" height="39" />
+          <span>Relay360<small>{t("An Accord360 product")}</small></span>
+        </strong>
         <LocalePicker />
         <AppearancePicker label={t("Appearance")} />
         {customer.session.authenticated ? (
