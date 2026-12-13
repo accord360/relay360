@@ -707,6 +707,8 @@ function Compose() {
       ),
   });
   const locked = !!attempt;
+  const localExamples =
+    session.mode === "simulate" || session.mode === "local_smtp";
   const savedEmail =
     draft.channel === "email" && draft.content === "saved_template";
   const savedState = useComposeTemplate({
@@ -911,7 +913,7 @@ function Compose() {
               <h2>{t("New message")}</h2>
               <p>{t("Choose a channel and add your content.")}</p>
             </div>
-            {(session.mode === "simulate" || session.mode === "local_smtp") && (
+            {localExamples && (
               <Button
                 type="button"
                 variant="ghost"
@@ -995,9 +997,13 @@ function Compose() {
                       pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,127}"
                       value={draft.sender}
                       onChange={(e) => field("sender", e.target.value)}
-                      placeholder={t("e.g. {sender}", {
-                        sender: `local-${draft.channel}`,
-                      })}
+                      placeholder={
+                        localExamples
+                          ? t("e.g. {sender}", {
+                              sender: `local-${draft.channel}`,
+                            })
+                          : undefined
+                      }
                     />
                     <small>{t("Your configured sender alias")}</small>
                   </FormField>
@@ -1016,9 +1022,11 @@ function Compose() {
                       value={draft.to}
                       onChange={(e) => field("to", e.target.value)}
                       placeholder={
-                        draft.channel === "email"
-                          ? "recipient@example.com"
-                          : "+15555550101"
+                        !localExamples
+                          ? undefined
+                          : draft.channel === "email"
+                            ? "recipient@example.com"
+                            : "+15555550101"
                       }
                     />
                     <small>
@@ -1464,9 +1472,11 @@ function Compose() {
             <strong>{t("Queued")}</strong>
             {t("means Relay360 has accepted your request.")}{" "}
             <strong>{t("Submitted")}</strong>
-            {t(
-              "means provider acceptance—or simulated acceptance in your local stack.",
-            )}
+            {session.mode === "simulate"
+              ? t(
+                  "means provider acceptance—or simulated acceptance in your local stack.",
+                )
+              : t("means the provider accepted your message.")}
           </p>
           <p>{t("Neither confirms delivery to the recipient.")}</p>
           <Link to="/dashboard/guide">
@@ -1753,24 +1763,6 @@ function Guide() {
     </>
   );
 }
-function Landing() {
-  useLocale();
-  const customer = useCustomer();
-  const { authenticated } = customer.session;
-  return (
-    <LandingPage
-      headerAction={
-        authenticated ? (
-          <Link to="/dashboard">{t("Open dashboard")}</Link>
-        ) : (
-          <a href="/auth/login">{t("Sign in")}</a>
-        )
-      }
-      href={authenticated ? "/dashboard" : "/auth/login"}
-      label={authenticated ? t("Open your dashboard") : t("Get started")}
-    />
-  );
-}
 function UnknownRoute() {
   useLocale();
   const customer = useCustomer();
@@ -1789,7 +1781,7 @@ const rootRoute = createRootRoute({
 const landingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: Landing,
+  component: LandingPage,
 });
 const dashboardRoute = createRoute({
   getParentRoute: () => rootRoute,

@@ -208,6 +208,12 @@ test("public landing and anonymous frontend routes never render dashboard conten
   await expect(
     page.getByRole("heading", { name: /Your application email/ }),
   ).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".landing-cta")).toHaveAttribute(
+    "href",
+    "/auth/login",
+  );
+  await expect(page.locator(".relay-app")).toHaveCount(0);
   for (const path of [
     "/dashboard",
     "/dashboard/templates",
@@ -228,6 +234,40 @@ test("public landing and anonymous frontend routes never render dashboard conten
   }
   const response = await request.get("/api/v1/email-templates");
   expect(response.status()).toBe(401);
+});
+test("signed-in home opens the same router and live dashboard reloads without local examples", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.route("**/api/config", (route) =>
+    route.fulfill({ json: { mode: "live", channels: { email: true } } }),
+  );
+  await page.goto("/");
+  await expect(page.locator(".landing-cta")).toHaveAttribute(
+    "href",
+    "/dashboard",
+  );
+  await page.locator(".landing-cta").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(
+      page.getByText("Live provider dispatch is configured"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Load local example" }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator(
+        'input[placeholder*="local-email"], input[placeholder="recipient@example.com"]',
+      ),
+    ).toHaveCount(0);
+    await expect(page.locator('input[type="email"]').first()).toHaveValue("");
+  }
+  await page.goto("/dashboard/lookup");
+  await page.reload();
+  await expect(page.locator(".relay-app")).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard\/lookup/);
 });
 test("workspace templates save using only the customer session and viewers remain read only", async ({
   page,

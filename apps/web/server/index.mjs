@@ -3,8 +3,9 @@ import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guardFrontend } from "./routes.mjs";
-import { dashboardAuth } from "./auth.mjs";
+import { dashboardAuth, validateProductionWeb } from "./auth.mjs";
 import { handleApi } from "./proxy.mjs";
+validateProductionWeb(dashboardAuth, process.env);
 const root =
   process.env.RELAY360_WEB_DIST ||
   fileURLToPath(new URL("../dist/", import.meta.url));

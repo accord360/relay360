@@ -11,7 +11,7 @@ delivery.json
 node_modules
 **/node_modules
 infra/identity/.local
-apps/web/dist
+apps/web/**/dist
 apps/web/test-results
 apps/web/playwright-report
 **/__pycache__
@@ -22,5 +22,3 @@ infra/dashboard/.local
 # Private npm auth must remain outside the build context.
 **/.npmrc.private
 **/.npmrc.local
-
-apps/web/landing/dist

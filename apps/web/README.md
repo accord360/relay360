@@ -89,31 +89,38 @@ For the common production Customer Identity service selected at `https://auth.ac
 
 Customer UI locale selection, catalog maintenance and browser IANA time-zone formatting are documented in [Localization](../../docs/LOCALIZATION.md). The only options are English (default) and Hindi. `npm test` includes the locale runtime tests and catalog audit; `npm run test:e2e -- tests/i18n.spec.ts` checks the rendered locale and viewer-zone contract.
 
-## Standalone public landing
+## One production application
 
-The apex at https://relay360cloud.com/ can use a static document root independent of the console.
-Run these commands from the repository root with Chrome installed.
+Serve https://relay360cloud.com/ and /dashboard through one Node web process.
+The public TanStack route uses the current session for its links. The Node guard
+checks dashboard navigation and reloads before serving the application shell.
+The router also checks the session when navigating in the browser.
 
-```sh
-npm --prefix apps/web ci --ignore-scripts --no-audit --no-fund
-npm --prefix apps/web run build:landing
-npm --prefix apps/web run test:landing
-```
+Build with `npm --prefix apps/web run build`. The web Dockerfile packages
+`apps/web/dist` and the Node server together. Use the manual release workflow
+with `include_dashboard=true` and pin the web and private API digests from
+`relay360-release/release.json` after checking the source SHA. Leave the
+independent sender pin unchanged. Route the entire origin to web port 3000
+including /assets, /auth and /api. Probe /healthz. Use one web replica while
+sessions and login transactions are process-local.
 
-On main pushes the CI web job packages only `apps/web/landing/dist/` as
-`relay360-landing-<full commit SHA>`. Check the complete CI run and its artifact
-digest before use. The separate image publication workflow is unnecessary.
-The link to https://accord360cloud.com/interest?product=Relay360 opens the
-existing consent form. The landing site never submits details itself.
+Set `RELAY360_AUTH_ENVIRONMENT=production` and
+`RELAY360_PUBLIC_ORIGIN=https://relay360cloud.com`. Configure the verified
+issuer, distinct client ID, client secret and shared gateway credential as
+described in [shared identity](../../docs/SHARED_IDENTITY.md). Register
+`https://relay360cloud.com/auth/callback` and the apex root for logout.
+Set `RELAY360_API_ORIGIN` to the private dashboard API origin. Omit identity
+backchannel and web asset overrides. Use `RELAY360_DELIVERY_MODE=live` on
+both processes and keep optional channels disabled. The web setting is a
+declaration only. Verify the actual API mode and persisted policy independently.
 
-Serve this artifact at the HTTPS apex from an isolated static root with
-`index.html` at /. Serve assets with their correct MIME types and return 404 for
-unknown paths including /dashboard, /api and /auth. Disable directory listings,
-set `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`
-as response headers. Revalidate HTML and icons on each visit. Cache hashed assets
-as immutable. Verify both language and theme choices, TLS and HTTP-to-HTTPS
-redirection before announcing the site. Keep the previous static artifact for rollback.
+For a dashboard without sending, use a fresh dedicated PostgreSQL database,
+an independent operator key, and a delivery configuration containing
+`{"senders":[]}`. This permits no senders. Never reuse a simulated database,
+production sending database or sender credentials. The API seeds policy only
+on first use. Leave provider provisioning to a separate delivery review.
 
-Do not point the apex to the dashboard image, a preview process, a sender,
-or the default Accord360 API route. No runtime variables, session cookies,
-identity registration, database, simulated delivery or mail credentials are needed.
+Keep the previous site and its assets available until the combined image passes
+origin, login, callback, reload and logout checks. Cut over all paths together.
+Retain the previous release for rollback. Avoid caching session or dashboard
+responses at ingress.

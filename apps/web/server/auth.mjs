@@ -547,4 +547,25 @@ export function createDashboardAuth(input = {}, dependencies = {}) {
   }
   return { handle, sessionFor, identityHeaders, enabled, config };
 }
+// Explicit production deployments must never fall back to local defaults.
+export function validateProductionWeb(auth, env) {
+  if (env.RELAY360_AUTH_ENVIRONMENT !== "production") return;
+  const { config } = auth;
+  if (
+    !auth.enabled ||
+    config.local ||
+    !env.RELAY360_API_ORIGIN ||
+    !config.clientId.trim() ||
+    !config.clientSecret.trim() ||
+    config.gateway.trim().length < 64 ||
+    config.gateway === config.clientSecret ||
+    config.internalOrigin ||
+    env.RELAY360_WEB_DIST ||
+    env.RELAY360_DELIVERY_MODE !== "live"
+  ) {
+    throw Error(
+      "Production requires complete dashboard identity, a private API origin, bundled web assets and live delivery mode",
+    );
+  }
+}
 export const dashboardAuth = createDashboardAuth();

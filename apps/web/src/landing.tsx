@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { useCustomer } from "./customer";
 import { useEffect, type ReactNode } from "react";
 import {
   AppearancePicker,
@@ -50,15 +52,8 @@ export function RelayBrand({ hero = false }: { hero?: boolean }) {
   );
 }
 
-export function LandingPage({
-  headerAction,
-  href,
-  label,
-}: {
-  headerAction: ReactNode;
-  href: string;
-  label: string;
-}) {
+export function LandingPage() {
+  const { authenticated } = useCustomer().session;
   useLocale();
   return (
     <ThemeRoot
@@ -77,7 +72,15 @@ export function LandingPage({
             Relay360<small>{t("An Accord360 product")}</small>
           </span>
         </strong>
-        <RelayHeaderActions action={headerAction} />
+        <RelayHeaderActions
+          action={
+            authenticated ? (
+              <Link to="/dashboard">{t("Open dashboard")}</Link>
+            ) : (
+              <a href="/auth/login">{t("Sign in")}</a>
+            )
+          }
+        />
       </header>
       <main>
         <section className="a360-product-hero">
@@ -95,9 +98,15 @@ export function LandingPage({
                 "Build reusable email templates, preview every detail, and send with confidence from your verified domain.",
               )}
             </p>
-            <a className="landing-cta" href={href}>
-              {label}
-            </a>
+            {authenticated ? (
+              <Link className="landing-cta" to="/dashboard">
+                {t("Open your dashboard")}
+              </Link>
+            ) : (
+              <a className="landing-cta" href="/auth/login">
+                {t("Get started")}
+              </a>
+            )}
           </div>
           <div className="a360-product-art" aria-hidden="true">
             <RoutingArt />

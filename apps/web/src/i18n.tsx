@@ -53,28 +53,21 @@ export const sourceText = (source: string, values?: Values) =>
 export const formatNumber = (value: number) => number(value, current);
 export const formatInstant = (value: number | string | Date) =>
   instant(value, current);
-export function LocaleEffects({
-  title,
-  description,
-}: {
-  title?: string;
-  description?: string;
-}) {
+export function LocaleEffects() {
   const locale = useLocale();
   useLayoutEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = "ltr";
-    document.title = title ?? t("Relay360 · Messaging console");
+    document.title = t("Relay360 · Messaging console");
     document
       .querySelector('meta[name="description"]')
       ?.setAttribute(
         "content",
-        description ??
-          t(
-            "Relay360 messaging console. Compose messages and inspect delivery status.",
-          ),
+        t(
+          "Relay360 messaging console. Compose messages and inspect delivery status.",
+        ),
       );
-  }, [locale, title, description]);
+  }, [locale]);
   return null;
 }
 export function LocalePicker() {

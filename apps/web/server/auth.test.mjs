@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { Readable } from "node:stream";
-import { createDashboardAuth, validateIdToken } from "./auth.mjs";
+import { guardFrontend } from "./routes.mjs";
+import {
+  createDashboardAuth,
+  validateIdToken,
+  validateProductionWeb,
+} from "./auth.mjs";
 import { authoritativeTxt, publicAddress, verifyDomain } from "./dns.mjs";
 const { privateKey, publicKey } = generateKeyPairSync("ec", {
   namedCurve: "P-256",
@@ -491,6 +496,35 @@ test("distinct production dashboard client keeps HTTPS callback, host-only cooki
   assert.ok(!cookie.includes("Domain="));
   assert.ok(!cookie.includes("access-only-on-server"));
   const browserCookie = cookie.split(";")[0];
+  async function navigate(path, sessionCookie) {
+    const headers = {};
+    const handled = await guardFrontend(
+      request(path, { host, cookie: sessionCookie }),
+      {
+        setHeader(name, value) {
+          headers[name] = value;
+        },
+        writeHead(status, values) {
+          assert.equal(status, 302);
+          Object.assign(headers, values);
+        },
+        end() {},
+      },
+      f.auth,
+    );
+    return { handled, headers };
+  }
+  assert.equal((await navigate("/")).handled, false);
+  for (const path of [
+    "/dashboard",
+    "/dashboard/lookup",
+    "/dashboard/settings/members",
+  ]) {
+    assert.equal((await navigate(path)).headers.Location, "/");
+    const signedIn = await navigate(path, browserCookie);
+    assert.equal(signedIn.handled, false);
+    assert.equal(signedIn.headers["Cache-Control"], "no-store");
+  }
   assert.equal(
     (await call(f.auth, "/auth/session", { host, cookie: browserCookie })).body
       .authenticated,
@@ -517,4 +551,37 @@ test("distinct production dashboard client keeps HTTPS callback, host-only cooki
       "nonce",
     ),
   );
+  assert.equal(
+    (await navigate("/dashboard", browserCookie)).headers.Location,
+    "/",
+  );
+});
+
+test("explicit production startup requires complete identity and rejects local settings", () => {
+  const settings = {
+    ...config,
+    origin: "https://relay.example.test",
+    issuer: "https://identity.example.test/directories/relay",
+    upstream: "http://dashboard-api:8080",
+    local: false,
+  };
+  const env = {
+    RELAY360_AUTH_ENVIRONMENT: "production",
+    RELAY360_API_ORIGIN: settings.upstream,
+    RELAY360_DELIVERY_MODE: "live",
+  };
+  const validate = (patch = {}, overrides = {}) =>
+    validateProductionWeb(createDashboardAuth({ ...settings, ...patch }), {
+      ...env,
+      ...overrides,
+    });
+  validate();
+  for (const key of ["origin", "issuer", "gateway", "clientId", "clientSecret"])
+    assert.throws(() => validate({ [key]: "" }));
+  for (const mode of ["simulate", "local_smtp", undefined])
+    assert.throws(() => validate({}, { RELAY360_DELIVERY_MODE: mode }));
+  assert.throws(() => validate({}, { RELAY360_API_ORIGIN: "" }));
+  assert.throws(() => validate({}, { RELAY360_WEB_DIST: "/preview" }));
+  assert.throws(() => validate({ internalOrigin: "http://localhost:4000" }));
+  assert.throws(() => validate({ clientSecret: settings.gateway }));
 });
