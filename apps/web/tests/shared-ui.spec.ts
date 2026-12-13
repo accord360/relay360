@@ -67,3 +67,17 @@ test("system artwork, saved appearance and reduced motion follow user preference
   await page.waitForTimeout(300);
   expect(await transform()).toBe("matrix(1, 0, 0, 1, 30, 150)");
 });
+
+test("compact header leaves room for the selected language", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  const language = page.locator(".a360-header-language select");
+  for (const locale of ["en", "hi"]) {
+    await language.selectOption(locale);
+    expect(
+      await language.evaluate((el) => el.clientWidth),
+    ).toBeGreaterThanOrEqual(96);
+  }
+});

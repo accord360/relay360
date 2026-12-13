@@ -76,6 +76,7 @@ import {
 } from "./api";
 import {
   ThemeRoot,
+  HeaderActions,
   productPalettes,
   useDarkArtwork,
   useTheme,
@@ -507,24 +508,26 @@ function Shell() {
               ? t("Live dispatch")
               : t("Mode not declared")}
       </StatusBadge>
-      <LocalePicker />
-      <AppearanceControls />
-      {customer.session.authenticated ? (
-        <Button
-          variant="ghost"
-          onClick={async () => {
-            await fetch("/auth/logout", {
-              method: "POST",
-              credentials: "same-origin",
-            });
-            await customer.refresh();
-          }}
-        >
-          {t("Sign out")}
-        </Button>
-      ) : customer.session.enabled ? (
-        <a href="/auth/login">{t("Sign in")}</a>
-      ) : null}
+      <RelayHeaderActions
+        action={
+          customer.session.authenticated ? (
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                await fetch("/auth/logout", {
+                  method: "POST",
+                  credentials: "same-origin",
+                });
+                await customer.refresh();
+              }}
+            >
+              {t("Sign out")}
+            </Button>
+          ) : customer.session.enabled ? (
+            <a href="/auth/login">{t("Sign in")}</a>
+          ) : null
+        }
+      />
     </>
   );
   return (
@@ -1756,22 +1759,26 @@ function Guide() {
     </>
   );
 }
-function AppearanceControls() {
+function RelayHeaderActions({ action }: { action: ReactNode }) {
   const { theme, setTheme } = useTheme();
   const label = t("Use system appearance");
   return (
-    <div className="relay-appearance">
-      <AppearancePicker label={t("Appearance")} />
-      <Button
-        variant="ghost"
-        aria-pressed={theme === "system"}
-        aria-label={label}
-        title={label}
-        onClick={() => setTheme("system")}
-      >
-        <Monitor size={16} />
-      </Button>
-    </div>
+    <HeaderActions
+      language={<LocalePicker />}
+      appearance={<AppearancePicker label={t("Appearance")} />}
+      system={
+        <Button
+          variant="ghost"
+          aria-pressed={theme === "system"}
+          aria-label={label}
+          title={label}
+          onClick={() => setTheme("system")}
+        >
+          <Monitor size={16} />
+        </Button>
+      }
+      action={action}
+    />
   );
 }
 
@@ -1809,13 +1816,15 @@ function Landing() {
             Relay360<small>{t("An Accord360 product")}</small>
           </span>
         </strong>
-        <LocalePicker />
-        <AppearanceControls />
-        {customer.session.authenticated ? (
-          <Link to="/dashboard">{t("Open dashboard")}</Link>
-        ) : (
-          <a href="/auth/login">{t("Sign in")}</a>
-        )}
+        <RelayHeaderActions
+          action={
+            customer.session.authenticated ? (
+              <Link to="/dashboard">{t("Open dashboard")}</Link>
+            ) : (
+              <a href="/auth/login">{t("Sign in")}</a>
+            )
+          }
+        />
       </header>
       <main>
         <section className="a360-product-hero">

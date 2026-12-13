@@ -748,10 +748,6 @@ dd code {
   .relay-breadcrumb {
     font-size: 11px;
   }
-  .relay-header-actions > .a360-button {
-    font-size: 11px;
-    padding: 6px;
-  }
   .page-eyebrow {
     margin-top: 3px;
   }
@@ -926,17 +922,12 @@ dd code {
   display: flex;
   flex-wrap: wrap;
 }
-.relay-landing header .relay-locale-control { width: 8rem; }
 .relay-landing header strong {
   margin-right: auto;
   font-size: 1.3rem;
 }
-.relay-landing header > a {
+.relay-landing .a360-header-action a {
   text-decoration: none;
-  font-weight: 500;
-  padding: 8px 14px;
-  border: 1px solid var(--a360-border);
-  border-radius: 10px;
 }
 .landing-cta {
   background: var(--a360-accent);
@@ -957,23 +948,6 @@ dd code {
 }
 .landing-features p {
   color: var(--a360-muted);
-}
-@media (max-width: 650px) {
-  .relay-landing header strong {
-    flex-basis: auto;
-  }
-  .relay-landing header > a {
-    order: 1;
-    font-size: 14px;
-    padding: 7px 10px;
-  }
-  .relay-landing header .relay-locale-control {
-    order: 2;
-    margin-left: auto;
-    width: 8rem;
-  }
-
-
 }
 /* Email workflows extend the shared Accord360 console with scoped product layout. */
 .relay-app .a360-topbar {
@@ -1002,9 +976,6 @@ dd code {
 .relay-context small {
   margin: 9px 0 0;
   text-transform: capitalize;
-}
-.relay-header-actions {
-  flex-wrap: nowrap;
 }
 .relay-key-note p {
   overflow-wrap: anywhere;
@@ -1657,32 +1628,11 @@ dd code {
   }
 }
 
-/* Keep the application-owned language preference usable alongside shared controls. */
 .relay-locale-control {
   display: inline-block;
-  width: 10rem;
-  max-width: 10rem;
-  min-width: 0;
 }
-.relay-header-actions {
-  flex-wrap: wrap;
-}
-.relay-header-actions > * {
-  flex-shrink: 0;
-}
-.relay-header-actions .relay-mode,
-.relay-header-actions > .a360-button {
+.relay-header-actions .relay-mode {
   white-space: nowrap;
-}
-@media (max-width: 600px) {
-  .relay-locale-control {
-    width: 9.4rem;
-    max-width: 9.4rem;
-    font-size: 0.75rem;
-  }
-  .relay-header-actions {
-    justify-content: flex-start;
-  }
 }
 
 .relay-locale {
@@ -1827,26 +1777,17 @@ dd code {
   color: var(--a360-accent);
 }
 
-.relay-appearance {
-  display: inline-flex;
-  align-items: center;
-}
-.relay-appearance button[aria-pressed] {
-  padding-inline: 9px;
-}
-.relay-appearance button[aria-pressed="true"],
 .landing-features svg {
   color: var(--a360-accent);
 }
 .landing-features svg {
   margin-bottom: 16px;
 }
-@media (max-width: 650px) {
-  .relay-landing header .relay-appearance {
-    order: 3;
-  }
-  .relay-landing header .relay-locale-control {
-    margin-left: 0;
-    margin-right: auto;
+
+/* The shared compact header hides the icon. Give its grid column to the select. */
+@media (max-width: 370px) {
+  .relay-locale-control .a360-language-switcher {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
   }
 }
